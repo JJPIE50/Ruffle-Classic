@@ -13,6 +13,10 @@ static void push_string(uint8_t*out,size_t*at,const char*s){
  size_t n=strlen(s);out[(*at)++]=0x96;put16(out,at,(uint16_t)(n+2));out[(*at)++]=0;
  memcpy(out+*at,s,n+1);*at+=n+1;
 }
+static void push_float(uint8_t*out,size_t*at,float f){
+ union {float f;uint32_t u;}v;v.f=f;out[(*at)++]=0x96;put16(out,at,5);out[(*at)++]=1;
+ out[(*at)++]=(uint8_t)v.u;out[(*at)++]=(uint8_t)(v.u>>8);out[(*at)++]=(uint8_t)(v.u>>16);out[(*at)++]=(uint8_t)(v.u>>24);
+}
 int main(void){
  struct ruffle_avm1 vm;
  const uint8_t code[]={0x96,5,0,7,7,0,0,0,0x96,5,0,7,5,0,0,0,0x0a,0};
@@ -36,5 +40,24 @@ int main(void){
   ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(vm.sp==1&&vm.stack[0].number==5&&vm.function_count==1);
  }
- puts("AVM1 arithmetic, branches, objects and function-call tests passed");return 0;
+ {
+  uint8_t program[80];size_t n=0;
+  push_string(program,&n,"42");push_int(program,&n,1);push_string(program,&n,"Number");program[n++]=0x3d;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].number==42);
+ }
+ {
+  uint8_t program[80];size_t n=0;
+  push_float(program,&n,2.75f);push_int(program,&n,1);push_string(program,&n,"Math");program[n++]=0x1c;
+  push_string(program,&n,"floor");program[n++]=0x52;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].number==2);
+ }
+ {
+  uint8_t program[80];size_t n=0;
+  push_string(program,&n,"hello");push_int(program,&n,1);push_string(program,&n,"trace");program[n++]=0x3d;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(strcmp(vm.last_trace,"hello")==0&&vm.sp==1&&vm.stack[0].type==AVM1_UNDEFINED);
+ }
+ puts("AVM1 arithmetic, branches, functions, objects and host built-ins tests passed");return 0;
 }
