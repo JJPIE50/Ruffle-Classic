@@ -36,7 +36,7 @@ struct ruffle_display_object {
  uint16_t id, depth, clip_depth;
  struct ruffle_matrix matrix;
  struct ruffle_clip_action clip_actions[RUFFLE_CLIP_MAX_ACTIONS];
- uint8_t clip_action_count, load_fired, pointer_over;
+ uint8_t clip_action_count, load_fired, pointer_over, pointer_down;
 };
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {
@@ -66,6 +66,9 @@ void ruffle_player_tick(struct ruffle_player *player,uint32_t elapsed_ms);
 void ruffle_player_seek(struct ruffle_player *player,uint16_t frame);
 void ruffle_player_render(struct ruffle_player *player,const struct eapp_framebuffer *fb);
 void ruffle_player_pointer_move(struct ruffle_player *player,int dx,int dy,unsigned width,unsigned height);
+void ruffle_player_pointer_down(struct ruffle_player *player);
+void ruffle_player_pointer_up(struct ruffle_player *player);
+void ruffle_player_key(struct ruffle_player *player,uint8_t key_code,int key_down);
 int ruffle_player_click(struct ruffle_player *player);
 int ruffle_player_sprite_frame_objects(struct ruffle_player *player,uint16_t sprite_id,
                                        uint16_t frame,struct ruffle_display_object *out,
