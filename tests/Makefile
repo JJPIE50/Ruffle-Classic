@@ -4,7 +4,7 @@ COMMON := ../src/swf/swf.c ../src/swf/tags.c
 DECOMP := ../src/swf/decompress.c ../vendor/miniz/miniz_tinfl.c ../vendor/lzma/LzmaDec.c
 STUBS := stubs/eapp_draw.c
 PLAYER := ../src/player/player.c ../src/render/shape.c ../src/render/bitmap.c ../src/render/jpeg.c ../src/render/paint.c ../src/render/effects.c ../src/render/render.c ../src/swf/swf.c ../src/swf/tags.c ../src/avm1/avm1.c ../src/avm2/abc.c ../src/runtime/timeline.c ../src/audio/pcm.c ../src/audio/adpcm.c ../src/audio/mp3.c ../src/audio/stream.c ../src/text/font.c ../vendor/miniz/miniz_tinfl.c $(STUBS)
-all: test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap test_adpcm test_mp3 test_jpeg test_paint test_effects test_stream
+all: test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap test_adpcm test_mp3 test_jpeg test_paint test_effects test_stream test_swf_stream
 test_swf: test_swf.c $(COMMON)
 	$(CC) $(CFLAGS) -o $@ $^
 test_decompress: test_decompress.c $(COMMON) $(DECOMP)
@@ -33,6 +33,8 @@ test_effects: test_effects.c ../src/render/effects.c ../src/render/render.c $(ST
 	$(CC) $(CFLAGS) -Istubs -o $@ $^
 test_stream: test_stream.c ../src/audio/stream.c
 	$(CC) $(CFLAGS) -o $@ $^
+test_swf_stream: test_swf_stream.c ../src/audio/swf_stream.c ../src/audio/stream.c ../src/audio/adpcm.c ../src/audio/mp3.c
+	$(CC) $(CFLAGS) -o $@ $^
 check: all
 	./test_swf
 	./test_decompress
@@ -48,6 +50,7 @@ check: all
 	./test_paint
 	./test_effects
 	./test_stream
+	./test_swf_stream
 clean:
-	rm -f test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap test_adpcm test_mp3 test_jpeg test_paint test_effects test_stream
+	rm -f test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap test_adpcm test_mp3 test_jpeg test_paint test_effects test_stream test_swf_stream
 .PHONY: all check clean
