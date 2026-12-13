@@ -2,6 +2,8 @@
 #include "player.h"
 #include "../render/shape.h"
 #include "../audio/pcm.h"
+#include "../audio/adpcm.h"
+#include "../audio/mp3.h"
 #include "../text/font.h"
 #include <string.h>
 
@@ -41,14 +43,57 @@ static int store_text(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_
  if(n<2||p->text_count>=RUFFLE_PLAYER_MAX_TEXTS)return -1;
  struct ruffle_text_ref*t=&p->texts[p->text_count++];t->id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));t->tag_code=code;t->data=b;t->size=n;return 0;
 }
+static int resample_s16(uint8_t **pcm,size_t *samples,uint32_t channels,uint32_t *rate){
+ uint32_t target=11025,source=*rate;size_t frames=(size_t)(((uint64_t)(*samples/channels)*target+source/2u)/source);
+ size_t out_samples=frames*channels,bytes=out_samples*sizeof(int16_t);
+ int16_t*output;if(bytes>2u*1024u*1024u)return -1;
+ output=(int16_t*)eapp_alloc(bytes);if(!output)return -1;
+ {
+  int16_t*input=(int16_t*)(void*)*pcm;
+  for(size_t f=0;f<frames;f++){
+   uint64_t pos=(uint64_t)f*source;size_t index=(size_t)(pos/target);uint32_t frac=(uint32_t)(pos%target);
+   size_t total=*samples/channels;size_t next=index+1<total?index+1:index;
+   for(unsigned c=0;c<channels;c++){
+    int32_t a=input[index*channels+c],b=input[next*channels+c];
+    output[f*channels+c]=(int16_t)(((int64_t)a*(target-frac)+(int64_t)b*frac)/target);
+   }
+  }
+ }
+ eapp_free(*pcm);*pcm=(uint8_t*)output;*samples=out_samples;*rate=target;return 0;
+}
 static int store_sound(struct ruffle_player*p,const uint8_t*b,size_t n){
- uint16_t id;uint8_t flags;size_t cap,bytes=0;uint32_t rate=0,channels=0,bits_count=0;uint8_t*pcm;struct eapp_sound*sound;
- if(n<7)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));flags=b[2];if((flags>>4)!=3)return 0;
- if(p->sound_count>=RUFFLE_PLAYER_MAX_SOUNDS)return -1;cap=(n-7u)*3u+16u;if(cap>1024u*1024u)return -1;
- pcm=(uint8_t*)eapp_alloc(cap);if(!pcm)return -1;
- if(ruffle_swf_decode_pcm(b,n,pcm,cap,&bytes,&rate,&channels,&bits_count)!=0){eapp_free(pcm);return -1;}
- sound=eapp_sound_create(pcm,bytes,rate,channels,bits_count);if(!sound){eapp_free(pcm);return -1;}
- p->sounds[p->sound_count].id=id;p->sounds[p->sound_count].pcm=pcm;p->sounds[p->sound_count].bytes=bytes;p->sounds[p->sound_count].handle=sound;p->sound_count++;return 0;
+ uint16_t id;uint8_t flags,format;uint32_t sample_count=0,rate=0,channels=0,bits_count=16;
+ size_t bytes=0,samples=0,capacity_samples;uint8_t*pcm=0;struct eapp_sound*sound;
+ static const uint32_t rates[4]={5512,11025,22050,44100};
+ if(n<7)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));flags=b[2];format=flags>>4;
+ if(format!=1&&format!=2&&format!=3)return 0;
+ if(p->sound_count>=RUFFLE_PLAYER_MAX_SOUNDS)return -1;
+ sample_count=le32p(b+3);
+ if(format==3){
+  size_t cap=(n-7u)*3u+16u;if(cap>1024u*1024u)return -1;
+  pcm=(uint8_t*)eapp_alloc(cap);if(!pcm)return -1;
+  if(ruffle_swf_decode_pcm(b,n,pcm,cap,&bytes,&rate,&channels,&bits_count)!=0){eapp_free(pcm);return -1;}
+  samples=bytes;
+ }else if(format==1){
+  channels=(flags&1u)?2u:1u;rate=rates[(flags>>2)&3u];bits_count=16;
+  if(!sample_count||(uint64_t)sample_count*channels>1024u*1024u)return -1;
+  capacity_samples=(size_t)sample_count*channels;bytes=capacity_samples*sizeof(int16_t);
+  pcm=(uint8_t*)eapp_alloc(bytes);if(!pcm)return -1;
+  if(ruffle_adpcm_decode(b+7,n-7,sample_count,channels,(int16_t*)(void*)pcm,capacity_samples,&samples)!=0){eapp_free(pcm);return -1;}
+  bytes=samples*sizeof(int16_t);
+  if(rate<8000&&resample_s16(&pcm,&samples,channels,&rate)){eapp_free(pcm);return -1;}
+  bytes=samples*sizeof(int16_t);
+ }else{
+  if(n<10||!sample_count||(uint64_t)sample_count*2u>1024u*1024u)return -1;
+  capacity_samples=(size_t)sample_count*2u;bytes=capacity_samples*sizeof(int16_t);
+  pcm=(uint8_t*)eapp_alloc(bytes);if(!pcm)return -1;
+  if(ruffle_mp3_decode(b+9,n-9,(int16_t*)(void*)pcm,capacity_samples,&samples,&rate,&channels)!=0){eapp_free(pcm);return -1;}
+  bytes=samples*sizeof(int16_t);
+ }
+ sound=eapp_sound_create(pcm,bytes,rate,channels,bits_count);
+ if(!sound){eapp_free(pcm);return -1;}
+ p->sounds[p->sound_count].id=id;p->sounds[p->sound_count].pcm=pcm;
+ p->sounds[p->sound_count].bytes=bytes;p->sounds[p->sound_count].handle=sound;p->sound_count++;return 0;
 }
 static void play_sound(struct ruffle_player*p,uint16_t id){for(unsigned i=0;i<p->sound_count;i++)if(p->sounds[i].id==id&&p->sounds[i].handle){eapp_sound_play(p->sounds[i].handle);return;}}
 static int store_shape(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){

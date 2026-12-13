@@ -9,3 +9,8 @@ miniz tinfl, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copy
 The LZMA decoder is by Igor Pavlov and is in the public domain. The upstream fork notice and fallback MIT terms are preserved in vendor/lzma/LICENSE.md.
 
 The project-specific C sources are GPL-3.0-only.
+
+
+## minimp3 (vendor/minimp3)
+
+The minimp3 decoder is dedicated to the public domain under CC0 1.0. Its license is retained in vendor/minimp3/LICENSE.
