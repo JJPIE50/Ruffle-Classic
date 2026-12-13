@@ -217,7 +217,7 @@ int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t metho
  if(!abc||!result||method>=RUFFLE_ABC_MAX_METHODS)return -1;
  m=&abc->methods[method];if(!m->code)return -1;
  while(pc<m->code_length&&steps++<10000){
-  uint8_t op=m->code[pc++];double a,b;uint32_t index;
+  uint8_t op=m->code[pc++],byte;double a,b;uint32_t index;
   switch(op){
   case 0x20:if(sp==64)return -1;stack[sp++]=0;break; /* pushnull */
   case 0x21:if(sp==64)return -1;stack[sp++]=0;break; /* pushundefined */
