@@ -21,8 +21,8 @@ test_font: test_font.c ../src/text/font.c ../src/render/render.c $(STUBS)
 	$(CC) $(CFLAGS) -Istubs -o $@ $^
 test_adpcm: test_adpcm.c ../src/audio/adpcm.c
 	$(CC) $(CFLAGS) -o $@ $^
-test_mp3: test_mp3.c ../src/audio/mp3.c
-	$(CC) $(CFLAGS) -o $@ $^
+test_mp3: test_mp3.c ../src/audio/mp3.c data/tone.mp3
+	$(CC) $(CFLAGS) -o $@ test_mp3.c ../src/audio/mp3.c
 test_jpeg: test_jpeg.c ../src/render/bitmap.c ../src/render/jpeg.c ../src/render/render.c ../vendor/miniz/miniz_tinfl.c $(STUBS)
 	$(CC) $(CFLAGS) -Istubs -o $@ $^
 test_bitmap: test_bitmap.c ../src/render/bitmap.c ../src/render/jpeg.c ../src/render/render.c ../vendor/miniz/miniz_tinfl.c $(STUBS)
