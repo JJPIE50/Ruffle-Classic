@@ -11,7 +11,7 @@ static int eqstr(const char*a,const char*b){if(!a||!b)return a==b;while(*a&&*a==
 static const char *arena_string(struct ruffle_avm1 *v,const char*a,const char*b)
 {
  size_t na=a?strlen(a):0,nb=b?strlen(b):0;
- if(na+nb+1>RUFFLE_AVM1_ARENA-v->arena_used)return "";
+ if(na+nb+1>(size_t)(RUFFLE_AVM1_ARENA-v->arena_used))return "";
  char *p=v->arena+v->arena_used; if(na)memcpy(p,a,na);if(nb)memcpy(p+na,b,nb);p[na+nb]=0;v->arena_used=(uint16_t)(v->arena_used+na+nb+1);return p;
 }
 static int push(struct ruffle_avm1*v,struct ruffle_avm1_value x){if(v->sp>=RUFFLE_AVM1_STACK){v->error=1;return -1;}v->stack[v->sp++]=x;return 0;}

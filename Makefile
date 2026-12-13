@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 ID := ruffleclassic
 NAME := Ruffle Classic
-VERSION ?= 0.3.0
+VERSION ?= 0.3.1
 KIND ?= game
 SOURCES := main.c \
     src/swf/swf.c src/swf/tags.c src/swf/decompress.c \
     src/avm1/avm1.c src/avm2/abc.c \
     src/render/render.c src/runtime/timeline.c \
     src/audio/pcm.c src/text/text.c \
-    vendor/zlib/puff.c vendor/lzma/LzmaDec.c
+    vendor/miniz/miniz_tinfl.c vendor/lzma/LzmaDec.c
 ICON := icon.png
 HEAP_KIB := 8192
 SDK ?= .deps/ipod-things/source/games/eapp-sdk

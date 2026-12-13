@@ -1,9 +1,11 @@
 # Third-party source notices
 
-## zlib puff inflate (vendor/zlib)
+## miniz inflate (vendor/miniz)
 
-The puff implementation is by Mark Adler, Copyright (C) 2002-2013. It is distributed under the permissive zlib license reproduced in `vendor/zlib/puff.h`. The source is kept intact.
+miniz tinfl, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright 2013-2014 RAD Game Tools and Valve Software. MIT-style license text is preserved in vendor/miniz/LICENSE. The implementation is used as a low-level zlib/DEFLATE decoder.
 
 ## LZMA SDK decoder (vendor/lzma)
 
-The LZMA decoder is by Igor Pavlov and is in the public domain. The upstream fork notice and fallback MIT terms are preserved in `vendor/lzma/LICENSE.md`. The decoder is used for the raw LZMA stream in SWF ZWS containers.
+The LZMA decoder is by Igor Pavlov and is in the public domain. The upstream fork notice and fallback MIT terms are preserved in vendor/lzma/LICENSE.md.
+
+The project-specific C sources are GPL-3.0-only.

@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#define MINIZ_NO_STDIO
+#define MINIZ_NO_TIME
+#define MINIZ_NO_MALLOC
 #include "decompress.h"
-#include "../../vendor/zlib/puff.h"
+#include "../../vendor/miniz/miniz_tinfl.h"
 #include "../../vendor/lzma/LzmaDec.h"
 #include <string.h>
 
@@ -24,36 +27,29 @@ static uint32_t le32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
-static uint32_t adler32_bytes(const uint8_t *p, size_t n)
+static int expand_cws(const uint8_t *src, size_t size, uint8_t *dst,
+                      size_t out_size, ruffle_alloc_fn alloc_fn,
+                      ruffle_free_fn free_fn)
 {
-    uint32_t a = 1, b = 0;
-    size_t i;
-    for (i = 0; i < n; ++i) {
-        a += p[i]; if (a >= 65521u) a -= 65521u;
-        b += a; b %= 65521u;
-    }
-    return (b << 16) | a;
-}
-static int expand_cws(const uint8_t *src, size_t size, uint8_t *dst, size_t out_size)
-{
-    unsigned long out_len, in_len;
-    uint16_t zheader;
-    uint32_t expected_adler;
-    int rc;
-    if (size < 14 || out_size < 8) return RUFFLE_EXPAND_BAD_LENGTH;
-    zheader = (uint16_t)(((uint16_t)src[8] << 8) | src[9]);
-    if ((src[8] & 15u) != 8u || (zheader % 31u) != 0 || (src[9] & 32u))
-        return RUFFLE_EXPAND_BAD_STREAM;
-    out_len = (unsigned long)(out_size - 8u);
-    in_len = (unsigned long)(size - 14u);
-    rc = puff(dst + 8, &out_len, src + 10, &in_len);
-    if (rc != 0 || out_len != out_size - 8u || in_len != size - 14u)
-        return RUFFLE_EXPAND_BAD_STREAM;
-    expected_adler = ((uint32_t)src[size-4] << 24) |
-        ((uint32_t)src[size-3] << 16) | ((uint32_t)src[size-2] << 8) |
-        (uint32_t)src[size-1];
-    if (adler32_bytes(dst + 8, out_size - 8u) != expected_adler)
-        return RUFFLE_EXPAND_BAD_CHECKSUM;
+    tinfl_decompressor *decoder;
+    tinfl_status status;
+    size_t in_len, out_len;
+    if (size < 14 || out_size < 8 || !alloc_fn || !free_fn)
+        return RUFFLE_EXPAND_BAD_LENGTH;
+    decoder = (tinfl_decompressor *)alloc_fn(sizeof(*decoder));
+    if (!decoder) return RUFFLE_EXPAND_NO_MEMORY;
+    tinfl_init(decoder);
+    in_len = size - 8u;
+    out_len = out_size - 8u;
+    status = tinfl_decompress(decoder, src + 8, &in_len, dst + 8, dst + 8,
+                              &out_len, TINFL_FLAG_PARSE_ZLIB_HEADER |
+                              TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF |
+                              TINFL_FLAG_COMPUTE_ADLER32);
+    free_fn(decoder);
+    if (status != TINFL_STATUS_DONE || in_len != size - 8u ||
+        out_len != out_size - 8u)
+        return status == TINFL_STATUS_ADLER32_MISMATCH ?
+               RUFFLE_EXPAND_BAD_CHECKSUM : RUFFLE_EXPAND_BAD_STREAM;
     return RUFFLE_EXPAND_OK;
 }
 static int expand_zws(const uint8_t *src, size_t size, uint8_t *dst,
@@ -69,8 +65,9 @@ static int expand_zws(const uint8_t *src, size_t size, uint8_t *dst,
     compressed_len = le32(src + 8);
     if ((size_t)compressed_len != size - 17u) return RUFFLE_EXPAND_BAD_LENGTH;
     dict_size = le32(src + 13);
-    /* Protect the iPod heap from hostile multi-gigabyte dictionaries. */
-    if (dict_size > 8u * 1024u * 1024u) return RUFFLE_EXPAND_UNSUPPORTED;
+    /* Keep malicious streams from requesting huge LZMA history buffers. */
+    if (dict_size > 2u * 1024u * 1024u) return RUFFLE_EXPAND_UNSUPPORTED;
+    if (!alloc_fn || !free_fn) return RUFFLE_EXPAND_NO_MEMORY;
     allocator.api.Alloc = lz_alloc;
     allocator.api.Free = lz_free;
     allocator.alloc_fn = alloc_fn;
@@ -102,7 +99,7 @@ int ruffle_swf_expand(const uint8_t *src, size_t src_size, uint8_t *dst,
         if (src_size != declared) return RUFFLE_EXPAND_BAD_LENGTH;
         memcpy(dst, src, declared);
     } else if (src[0] == 'C') {
-        rc = expand_cws(src, src_size, dst, declared);
+        rc = expand_cws(src, src_size, dst, declared, alloc_fn, free_fn);
         if (rc) return rc;
         memcpy(dst, src, 8);
         dst[0] = 'F';
