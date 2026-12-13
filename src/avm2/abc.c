@@ -101,7 +101,15 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
     out->double_count = count;
     if (count > 1) {
         if ((size_t)(count - 1u) > (r.n - r.at) / 8u) return -1;
-        if (skip_bytes(&r, (size_t)(count - 1u) * 8u)) return -1;
+        for (i = 1; i < count; ++i) {
+            uint64_t bits = 0;
+            union { uint64_t u; double d; } decoded;
+            for (j = 0; j < 8; ++j)
+                bits |= (uint64_t)r.p[r.at + j] << (j * 8u);
+            decoded.u = bits;
+            if (i < 64) out->doubles[i] = decoded.d;
+            if (skip_bytes(&r, 8)) return -1;
+        }
     }
 
     if (read_u30(&r, &count)) return -1;
@@ -213,46 +221,78 @@ static int read_s24(const uint8_t *p)
     if (v & 0x800000) v |= (int32_t)0xff000000;
     return (int)v;
 }
-int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result){
- const struct ruffle_abc_method*m;double stack[64],locals[32]={0};unsigned sp=0,steps=0;size_t pc=0;
+static int read_u30_code(const struct ruffle_abc_method *m,size_t *pc,uint32_t *out)
+{
+ uint32_t v=0;unsigned shift=0;uint8_t b;
+ do{
+  if(*pc>=m->code_length||shift>28)return -1;
+  b=m->code[(*pc)++];v|=(uint32_t)(b&0x7fu)<<shift;shift+=7;
+ }while(b&0x80u);
+ *out=v;return 0;
+}
+int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result)
+{
+ const struct ruffle_abc_method*m;
+ double stack[64],locals[32]={0};
+ unsigned sp=0,steps=0;
+ size_t pc=0;
  if(!abc||!result||method>=RUFFLE_ABC_MAX_METHODS)return -1;
- m=&abc->methods[method];if(!m->code)return -1;
+ m=&abc->methods[method];if(!m->code||m->local_count>32)return -1;
  while(pc<m->code_length&&steps++<10000){
-  uint8_t op=m->code[pc++],byte;double a,b;uint32_t index;
+  size_t opcode_pc=pc;
+  uint8_t op=m->code[pc++];
+  double a,b;
+  uint32_t index;
   switch(op){
-  case 0x20:if(sp==64)return -1;stack[sp++]=0;break; /* pushnull */
-  case 0x21:if(sp==64)return -1;stack[sp++]=0;break; /* pushundefined */
-  case 0x24:if(pc>=m->code_length||sp==64)return -1;stack[sp++]=(int8_t)m->code[pc++];break;
-  case 0x25:{uint32_t v=0;unsigned shift=0;uint8_t byte;do{if(pc>=m->code_length||shift>28)return -1;byte=m->code[pc++];v|=(uint32_t)(byte&127u)<<shift;shift+=7;}while(byte&128u);if(sp==64)return -1;stack[sp++]=(int32_t)v;break;}
-  case 0x26:if(sp==64)return -1;stack[sp++]=1;break;
-  case 0x27:if(sp==64)return -1;stack[sp++]=0;break;
-  case 0x28:if(sp==64)return -1;stack[sp++]=0;break;
+  case 0x20:case 0x21:
+   if(sp>=64)return -1;stack[sp++]=0;break;
+  case 0x24:
+   if(pc>=m->code_length||sp>=64)return -1;stack[sp++]=(int8_t)m->code[pc++];break;
+  case 0x25:{
+   uint32_t v;if(read_u30_code(m,&pc,&v)||sp>=64)return -1;
+   stack[sp++]=(int32_t)v;break;}
+  case 0x26:if(sp>=64)return -1;stack[sp++]=1;break;
+  case 0x27:if(sp>=64)return -1;stack[sp++]=0;break;
+  case 0x28:if(sp>=64)return -1;stack[sp++]=NAN;break;
   case 0x29:if(!sp)return -1;--sp;break;
-  case 0x2a:if(!sp||sp==64)return -1;stack[sp]=stack[sp-1];++sp;break;
+  case 0x2a:if(!sp||sp>=64)return -1;stack[sp]=stack[sp-1];++sp;break;
   case 0x2b:if(sp<2)return -1;a=stack[sp-1];stack[sp-1]=stack[sp-2];stack[sp-2]=a;break;
-  case 0x2d:case 0x2e:{
-   unsigned shift=0;uint8_t byte;index=0;
-   do{if(pc>=m->code_length||shift>28)return -1;byte=m->code[pc++];index|=(uint32_t)(byte&127u)<<shift;shift+=7;}while(byte&128u);
-   if(sp==64)return -1;
-   if(op==0x2d){if(index>=abc->int_count||index>=64)return -1;stack[sp++]=abc->integers[index];}
-   else{if(index>=abc->uint32_count||index>=64)return -1;stack[sp++]=abc->uints[index];}
-   break;}
-  case 0x62:if(pc>=m->code_length||sp==64)return -1;index=m->code[pc++];if(index>=32)return -1;stack[sp++]=locals[index];break;
-  case 0x63:if(pc>=m->code_length||!sp)return -1;index=m->code[pc++];if(index>=32)return -1;locals[index]=stack[--sp];break;
-  case 0xd0:case 0xd1:case 0xd2:case 0xd3:index=op-0xd0;if(sp==64)return -1;stack[sp++]=locals[index];break;
-  case 0xd4:case 0xd5:case 0xd6:case 0xd7:index=op-0xd4;if(!sp)return -1;locals[index]=stack[--sp];break;
+  case 0x2d:case 0x2e:case 0x2f:
+   if(read_u30_code(m,&pc,&index)||index>=64||sp>=64)return -1;
+   if(op==0x2d){if(index>=abc->int_count)return -1;stack[sp++]=abc->integers[index];}
+   else if(op==0x2e){if(index>=abc->uint32_count)return -1;stack[sp++]=abc->uints[index];}
+   else{if(index>=abc->double_count)return -1;stack[sp++]=abc->doubles[index];}
+   break;
+  case 0x62:
+   if(read_u30_code(m,&pc,&index)||index>=m->local_count||sp>=64)return -1;
+   stack[sp++]=locals[index];break;
+  case 0x63:
+   if(read_u30_code(m,&pc,&index)||index>=m->local_count||!sp)return -1;
+   locals[index]=stack[--sp];break;
+  case 0xd0:case 0xd1:case 0xd2:case 0xd3:
+   index=(uint32_t)(op-0xd0);if(index>=m->local_count||sp>=64)return -1;
+   stack[sp++]=locals[index];break;
+  case 0xd4:case 0xd5:case 0xd6:case 0xd7:
+   index=(uint32_t)(op-0xd4);if(index>=m->local_count||!sp)return -1;
+   locals[index]=stack[--sp];break;
   case 0x70:case 0x73:case 0x74:case 0x75:case 0x76:
    if(!sp)return -1;
    if(op==0x73)stack[sp-1]=(int32_t)stack[sp-1];
    else if(op==0x74)stack[sp-1]=(uint32_t)stack[sp-1];
+   else if(op==0x75)stack[sp-1]=(double)stack[sp-1];
    else if(op==0x76)stack[sp-1]=stack[sp-1]!=0?1:0;
    break;
-  case 0x80:if(pc>=m->code_length)return -1;while(pc<m->code_length){byte=m->code[pc++];if(!(byte&128u))break;}break;
+  case 0x80:case 0x82:
+   if(read_u30_code(m,&pc,&index)||!sp)return -1;
+   break;
+  case 0x81:break;
   case 0x90:if(!sp)return -1;stack[sp-1]=-stack[sp-1];break;
-  case 0x91:if(!sp)return -1;stack[sp-1]=0;break;
-  case 0x93:if(!sp)return -1;stack[sp-1]=!stack[sp-1];break;
-  case 0x95:if(sp<2)return -1;stack[sp-2]=((int32_t)stack[sp-2])&((int32_t)stack[sp-1]);--sp;break;
-  case 0x96:if(sp<2)return -1;stack[sp-2]=((int32_t)stack[sp-2])|((int32_t)stack[sp-1]);--sp;break;
+  case 0x91:if(!sp)return -1;stack[sp-1]+=1.0;break;
+  case 0x92:if(read_u30_code(m,&pc,&index)||index>=m->local_count)return -1;locals[index]+=1.0;break;
+  case 0x93:if(!sp)return -1;stack[sp-1]-=1.0;break;
+  case 0x94:if(read_u30_code(m,&pc,&index)||index>=m->local_count)return -1;locals[index]-=1.0;break;
+  case 0x95:return -2;
+  case 0x96:if(!sp)return -1;stack[sp-1]=stack[sp-1]==0?1:0;break;
   case 0x97:if(!sp)return -1;stack[sp-1]=~(int32_t)stack[sp-1];break;
   case 0xa0:case 0xa1:case 0xa2:case 0xa3:case 0xa4:
   case 0xa5:case 0xa6:case 0xa7:case 0xa8:case 0xa9:case 0xaa:
@@ -277,18 +317,34 @@ int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t metho
    break;
   case 0x10:case 0x11:case 0x12:case 0x13:case 0x14:case 0x15:
   case 0x16:case 0x17:case 0x18:case 0x19:case 0x1a:{
-   int offset,take=1;if(pc+3>m->code_length)return -1;offset=read_s24(m->code+pc);pc+=3;
-   if(op!=0x10){if(!sp)return -1;a=stack[--sp];
-    if(op==0x11)take=a!=0;else if(op==0x12)take=a==0;
-    else{if(!sp)return -1;b=stack[--sp];if(op==0x13)take=a==b;else if(op==0x14)take=a!=b;else if(op==0x15)take=a<b;else if(op==0x16)take=a<=b;else if(op==0x17)take=a>b;else if(op==0x18)take=a>=b;else if(op==0x19)take=a==b;else take=a!=b;}
+   int offset,take=1;
+   if(pc+3>m->code_length)return -1;
+   offset=read_s24(m->code+pc);pc+=3;
+   if(op!=0x10){
+    if(!sp)return -1;a=stack[--sp];
+    if(op==0x11)take=a!=0;
+    else if(op==0x12)take=a==0;
+    else{
+     if(!sp)return -1;b=stack[--sp];
+     if(op==0x13||op==0x19)take=a==b;
+     else if(op==0x14||op==0x1a)take=a!=b;
+     else if(op==0x15)take=a<b;
+     else if(op==0x16)take=a<=b;
+     else if(op==0x17)take=a>b;
+     else take=a>=b;
+    }
    }
-   if(take){long target=(long)pc+offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}break;}
-  case 0x1b:{int def,count,offset;if(pc+3>m->code_length||!sp)return -1;def=read_s24(m->code+pc);pc+=3;
-   count=(int)m->code[pc]|((int)m->code[pc+1]<<8)|((int)m->code[pc+2]<<16);pc+=3;
-   if(count<0||count>4096||pc+(size_t)(count+1)*3u>m->code_length)return -1;
+   if(take){long target=(long)pc+offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}
+   break;}
+  case 0x1b:{
+   int def,offset;uint32_t cases;
+   if(pc+3>m->code_length||!sp)return -1;
+   def=read_s24(m->code+pc);pc+=3;
+   if(read_u30_code(m,&pc,&cases)||cases>4095u||pc+(size_t)(cases+1u)*3u>m->code_length)return -1;
    index=(uint32_t)stack[--sp];offset=def;
-   for(int i=0;i<=count;i++){int v=read_s24(m->code+pc+i*3u);if(i==(int)index)offset=v;}
-   pc+=(size_t)(count+1)*3u;{long target=(long)(pc-((size_t)(count+1)*3u+3u))-offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}break;}
+   for(uint32_t i=0;i<=cases;i++){int v=read_s24(m->code+pc+i*3u);if(i==index)offset=v;}
+   {long target=(long)opcode_pc+offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}
+   break;}
   case 0x47:*result=0;return 0;
   case 0x48:if(!sp)return -1;*result=stack[--sp];return 0;
   default:return -2;
