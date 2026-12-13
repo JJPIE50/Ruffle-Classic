@@ -37,7 +37,8 @@ struct ruffle_player {
  struct ruffle_display_object objects[RUFFLE_PLAYER_MAX_OBJECTS];
  struct ruffle_frame_range frames[RUFFLE_PLAYER_MAX_FRAMES];
  uint16_t shape_count, text_count, sound_count, bitmap_count, sprite_count;
- uint16_t object_count, frame_count, applied_frame;
+ unsigned object_count;
+ uint16_t frame_count, applied_frame;
  uint16_t background;
  uint8_t has_abc, loaded, unsupported_tags;
 };
