@@ -14,3 +14,7 @@ The project-specific C sources are GPL-3.0-only.
 ## minimp3 (vendor/minimp3)
 
 The minimp3 decoder is dedicated to the public domain under CC0 1.0. Its license is retained in vendor/minimp3/LICENSE.
+
+## stb_image (vendor/stb)
+
+stb_image is in the public domain (or MIT-licensed at the user's option). Its license dedication is preserved in the header file.

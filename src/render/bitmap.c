@@ -3,6 +3,7 @@
 #define MINIZ_NO_TIME
 #define MINIZ_NO_MALLOC
 #include "bitmap.h"
+#include "jpeg.h"
 #include "../../vendor/miniz/miniz_tinfl.h"
 #include <string.h>
 
@@ -19,6 +20,7 @@ int ruffle_bitmap_decode_tag(const uint8_t*t,size_t n,uint16_t code,
  struct ruffle_bitmap*out,ruffle_alloc_fn alloc_fn,ruffle_free_fn free_fn){
  uint16_t id,w,h;uint8_t format;size_t data_at,raw_size,count,compressed;
  uint8_t *raw;int alpha_tag=(code==36);size_t row_bytes=0;
+ if(code==21||code==35)return ruffle_jpeg_decode_tag(t,n,code,out,alloc_fn,free_fn);
  if(!t||!out||!alloc_fn||!free_fn||n<8||(code!=20&&code!=36))return -1;
  memset(out,0,sizeof(*out));id=le16(t);format=t[2];w=le16(t+3);h=le16(t+5);
  if(!w||!h||w>RUFFLE_BITMAP_MAX_DIMENSION||h>RUFFLE_BITMAP_MAX_DIMENSION)return -1;
