@@ -307,10 +307,13 @@ void ruffle_player_seek(struct ruffle_player*p,uint16_t frame){
 }
 void ruffle_player_tick(struct ruffle_player*p,uint32_t ms){
  unsigned frames;if(!p||!p->loaded)return;
- for(unsigned i=0;i<p->object_count;i++)dispatch_clip_event(p,&p->objects[i],0x0002u,0);
  if(p->avm1.stopped)ruffle_timeline_stop(&p->timeline);
  frames=ruffle_timeline_tick(&p->timeline,ms);
- if(frames)ruffle_player_seek(p,p->timeline.current_frame);
+ if(frames){
+  for(unsigned f=0;f<frames;f++)
+   for(unsigned i=0;i<p->object_count;i++)dispatch_clip_event(p,&p->objects[i],0x0002u,0);
+  ruffle_player_seek(p,p->timeline.current_frame);
+ }
 }
 static void compose(const struct ruffle_matrix*a,const struct ruffle_matrix*b,struct ruffle_matrix*out){
  out->a=(int32_t)(((int64_t)a->a*b->a+(int64_t)a->c*b->b)/65536);out->b=(int32_t)(((int64_t)a->b*b->a+(int64_t)a->d*b->b)/65536);
@@ -358,10 +361,10 @@ static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*
   if(code==1){if(frame==wanted)break;frame++;continue;}
   if(code==0)break;
   if(code==4){if(place1_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))continue;}
-  else if(code==5)remove_object1_list(objs,&count,b,len);
-  else if(code==26){if(place2_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))continue;}
-  else if(code==28)remove_object2_list(objs,&count,b,len);
-  else if(code==70){if(place3_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))p->unsupported_tags++;}
+  else if(code==5)remove_object1_list(p,objs,&count,b,len);
+  else if(code==26){if(place2_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len,p->movie.header.version))continue;}
+  else if(code==28)remove_object2_list(p,objs,&count,b,len);
+  else if(code==70){if(place3_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len,p->movie.header.version))p->unsupported_tags++;}
  }
  for(unsigned i=0;i<count;i++)render_object(p,&objs[i],m,fb,depth+1,wanted);
 }
@@ -400,10 +403,10 @@ int ruffle_player_sprite_frame_objects(struct ruffle_player*p,uint16_t id,uint16
    if(code==1){if(frame_index==frame)break;frame_index++;continue;}
    if(code==0)break;
    if(code==4){if(place1_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len))return -1;}
-   else if(code==5)remove_object1_list(objs,&n,b,len);
-   else if(code==26){if(place2_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len))return -1;}
-   else if(code==28)remove_object2_list(objs,&n,b,len);
-   else if(code==70){if(place3_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len))return -1;}
+   else if(code==5)remove_object1_list(p,objs,&n,b,len);
+   else if(code==26){if(place2_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len,p->movie.header.version))return -1;}
+   else if(code==28)remove_object2_list(p,objs,&n,b,len);
+   else if(code==70){if(place3_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len,p->movie.header.version))return -1;}
   }
   if(n>cap)return -2;memcpy(out,objs,n*sizeof(*out));*count=n;return 0;
  }
