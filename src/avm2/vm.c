@@ -9,7 +9,7 @@
 #define VM_STACK 96u
 #define VM_LOCALS 48u
 #define VM_BUDGET 50000u
-enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING };
+enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT };
 typedef struct ruffle_avm2_value avm2_value;
 
 static avm2_value vtype(uint8_t t) { avm2_value v; v.type=t; v.number=0; v.string=0; return v; }
@@ -18,6 +18,7 @@ static avm2_value vbool(int b) { avm2_value v=vtype(V_BOOLEAN); v.number=b?1:0; 
 static int truth(avm2_value v) {
     if (v.type==V_UNDEFINED || v.type==V_NULL) return 0;
     if (v.type==V_STRING) return v.string && v.string[0] != 0;
+    if (v.type==V_OBJECT) return 1;
     if (v.type==V_NUMBER) return v.number != 0 && !isnan(v.number);
     return v.number != 0;
 }
@@ -25,6 +26,7 @@ static double to_number(avm2_value v) {
     if (v.type==V_NUMBER || v.type==V_BOOLEAN) return v.number;
     if (v.type==V_NULL) return 0;
     if (v.type==V_UNDEFINED) return NAN;
+    if (v.type==V_OBJECT) return NAN;
     if (v.type==V_STRING) {
         char *end=0;
         double n;
@@ -53,6 +55,7 @@ static const char *to_string(struct ruffle_avm2_result *out,avm2_value v) {
     if (v.type==V_UNDEFINED) return "undefined";
     if (v.type==V_NULL) return "null";
     if (v.type==V_BOOLEAN) return truth(v)?"true":"false";
+    if (v.type==V_OBJECT) return "[object Object]";
     if (v.number!=v.number) return "NaN";
     if (v.number>DBL_MAX || v.number< -DBL_MAX) return v.number<0?"-Infinity":"Infinity";
     n=snprintf(tmp,sizeof(tmp),"%.15g",v.number);
@@ -90,6 +93,82 @@ static int push(avm2_value *s,unsigned *sp,avm2_value v) {
     s[(*sp)++]=v;
     return 0;
 }
+
+static avm2_value vobject(unsigned index) { avm2_value v=vtype(V_OBJECT); v.number=(double)index; return v; }
+static struct ruffle_avm2_object *object_at(struct ruffle_avm2_result *out,avm2_value v) {
+    unsigned i;
+    if (v.type!=V_OBJECT || v.number<0 || v.number>=out->object_count) return 0;
+    i=(unsigned)v.number;
+    if ((double)i!=v.number) return 0;
+    return &out->objects[i];
+}
+static avm2_value object_new(struct ruffle_avm2_result *out,uint8_t kind) {
+    unsigned i;
+    if (out->object_count>=RUFFLE_AVM2_MAX_OBJECTS) return vtype(V_UNDEFINED);
+    i=out->object_count++;
+    memset(&out->objects[i],0,sizeof(out->objects[i]));
+    out->objects[i].kind=kind;
+    return vobject(i);
+}
+static const char *multiname_name(const struct ruffle_abc_info *abc,uint32_t index) {
+    uint32_t string_index;
+    if (index>=abc->multiname_count || index>=64) return 0;
+    string_index=abc->multiname_string[index];
+    if (!string_index || string_index>=abc->string_count || string_index>=RUFFLE_ABC_MAX_STRINGS) return 0;
+    return abc->strings[string_index];
+}
+static int property_index(const char *name,unsigned *index) {
+    unsigned v=0;
+    if (!name || !*name) return 0;
+    for (const char *p=name;*p;p++) {
+        if (*p<'0' || *p>'9') return 0;
+        if (v>100000u) return 0;
+        v=v*10u+(unsigned)(*p-'0');
+    }
+    *index=v;
+    return 1;
+}
+static avm2_value object_get(struct ruffle_avm2_result *out,avm2_value receiver,const char *name) {
+    struct ruffle_avm2_object *o=object_at(out,receiver);
+    unsigned index;
+    if (receiver.type==V_STRING && name && strcmp(name,"length")==0)
+        return vnum((double)strlen(receiver.string?receiver.string:""));
+    if (!o || !name) return vtype(V_UNDEFINED);
+    if (o->kind==1) {
+        if (strcmp(name,"length")==0) return vnum(o->item_count);
+        if (property_index(name,&index) && index<o->item_count) return o->items[index];
+    }
+    for (unsigned i=0;i<o->property_count;i++)
+        if (strcmp(o->properties[i].name,name)==0) return o->properties[i].value;
+    return vtype(V_UNDEFINED);
+}
+static int object_set(struct ruffle_avm2_result *out,avm2_value receiver,const char *name,avm2_value value) {
+    struct ruffle_avm2_object *o=object_at(out,receiver);
+    unsigned index;
+    if (!o || !name) return -1;
+    if (o->kind==1 && strcmp(name,"length")==0) {
+        unsigned n=(unsigned)to_number(value);
+        if (n>RUFFLE_AVM2_MAX_ITEMS) return -1;
+        while (o->item_count<n) o->items[o->item_count++]=vtype(V_UNDEFINED);
+        o->item_count=(uint16_t)n;
+        return 0;
+    }
+    if (o->kind==1 && property_index(name,&index)) {
+        if (index>=RUFFLE_AVM2_MAX_ITEMS) return -1;
+        while (o->item_count<=index) o->items[o->item_count++]=vtype(V_UNDEFINED);
+        o->items[index]=value;
+        return 0;
+    }
+    for (unsigned i=0;i<o->property_count;i++) if (strcmp(o->properties[i].name,name)==0) {
+        o->properties[i].value=value; return 0;
+    }
+    if (o->property_count>=RUFFLE_AVM2_MAX_PROPERTIES) return -1;
+    o->properties[o->property_count].name=name;
+    o->properties[o->property_count].value=value;
+    o->property_count++;
+    return 0;
+}
+
 static int compare(avm2_value a,avm2_value b,unsigned op) {
     double x,y;
     if (a.type==V_STRING && b.type==V_STRING) {
