@@ -59,5 +59,22 @@ int main(void){
   ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(strcmp(vm.last_trace,"hello")==0&&vm.sp==1&&vm.stack[0].type==AVM1_UNDEFINED);
  }
- puts("AVM1 arithmetic, branches, functions, objects and host built-ins tests passed");return 0;
+ {
+  uint8_t program[96];size_t n=0;
+  push_int(program,&n,1);push_string(program,&n,"flash");push_int(program,&n,1);
+  push_string(program,&n,"charAt");program[n++]=0x52;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].type==AVM1_STRING&&strcmp(vm.stack[0].string,"l")==0);
+ }
+ {
+  uint8_t program[160];size_t n=0;
+  push_int(program,&n,4);push_int(program,&n,9);push_int(program,&n,2);program[n++]=0x42;
+  push_string(program,&n,"arr");program[n++]=0x1d;
+  push_int(program,&n,7);push_int(program,&n,1);push_string(program,&n,"arr");program[n++]=0x1c;
+  push_string(program,&n,"push");program[n++]=0x52;
+  push_string(program,&n,"arr");program[n++]=0x1c;push_string(program,&n,"length");program[n++]=0x22;
+  assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==2&&vm.stack[0].number==3&&vm.stack[1].number==3);
+ }
+ puts("AVM1 arithmetic, branches, functions, objects, strings, arrays and host built-ins tests passed");return 0;
 }

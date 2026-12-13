@@ -109,6 +109,7 @@ static int store_bitmap(struct ruffle_player*p,uint16_t code,const uint8_t*b,siz
  rc=ruffle_bitmap_decode_tag(b,n,code,&bm,eapp_alloc,eapp_free);if(rc)return rc;
  p->bitmaps[p->bitmap_count++]=bm;return 0;
 }
+static int skip_filter_list(struct bit_reader*r);
 static int store_button(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
  struct bit_reader r;uint16_t id,offset=0;size_t pos;struct ruffle_button_ref*button=0;
  if(n<3||(code!=7&&code!=34))return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));
@@ -124,7 +125,7 @@ static int store_button(struct ruffle_player*p,uint16_t code,const uint8_t*b,siz
   record->state_flags=flags;
   if(rd16(&r,&record->character_id)||rd16(&r,&record->depth)||parse_matrix(&r,&record->matrix))return -1;
   if(code==34&&skip_cxform(&r,1))return -1;
-  if(flags&0x10u)return -2; /* Button filter lists are not decoded yet. */
+  if((flags&0x10u)&&skip_filter_list(&r))return -1;
   if(flags&0x20u){uint8_t blend;if(rd8(&r,&blend))return -1;}
   pos+=r.bit/8u;button->record_count++;
  }
@@ -251,7 +252,7 @@ static void remove_object1_list(struct ruffle_player*p,struct ruffle_display_obj
  if(len>=4){uint16_t depth=(uint16_t)(b[2]|((uint16_t)b[3]<<8));struct ruffle_display_object*v=list_find(o,*n,depth);if(v)dispatch_clip_event(p,v,0x0020u,0);list_remove(o,n,depth);}
 }
 static void remove_object2_list(struct ruffle_player*p,struct ruffle_display_object*o,unsigned*n,const uint8_t*b,size_t len){
- if(len>=2){uint16_t depth=(uint16_t)(b[0]|((uint16_t)b[1]<<8));struct ruffle_display_object*v=list_find(o,*n,depth);if(v)dispatch_clip_event(p,v,0x0004u,0);list_remove(o,n,depth);}
+ if(len>=2){uint16_t depth=(uint16_t)(b[0]|((uint16_t)b[1]<<8));struct ruffle_display_object*v=list_find(o,*n,depth);if(v)dispatch_clip_event(p,v,0x0020u,0);list_remove(o,n,depth);}
 }
 static void apply_frame_tags(struct ruffle_player*p,unsigned frame){
  size_t pos=p->frames[frame].start,end=p->frames[frame].end;
@@ -429,7 +430,7 @@ static void dispatch_button_condition(struct ruffle_player*p,struct ruffle_butto
  if(!p||!b)return;
  for(unsigned j=0;j<b->action_count;j++){
   uint16_t flags=b->actions[j].conditions;
-  int match=key_code?(((flags>>9)&0x7fu)==key_code):(flags==0u||(flags&condition)!=0u);
+  int match=key_code?(((flags>>9)&0x7fu)==key_code):((flags&condition)!=0u || (flags==0u&&(condition==0x0008u||condition==0x0040u)));
   if(match&&b->actions[j].size)(void)ruffle_avm1_execute(&p->avm1,b->actions[j].code,b->actions[j].size);
  }
 }
