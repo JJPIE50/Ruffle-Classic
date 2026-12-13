@@ -30,7 +30,14 @@ struct ruffle_button_ref {
  struct ruffle_button_record records[RUFFLE_BUTTON_MAX_RECORDS];
  struct ruffle_button_action actions[RUFFLE_BUTTON_MAX_ACTIONS];
 };
-struct ruffle_display_object { uint16_t id, depth; struct ruffle_matrix matrix; };
+#define RUFFLE_CLIP_MAX_ACTIONS 12
+struct ruffle_clip_action { uint32_t events, size; const uint8_t *code; uint8_t key_code; };
+struct ruffle_display_object {
+ uint16_t id, depth, clip_depth;
+ struct ruffle_matrix matrix;
+ struct ruffle_clip_action clip_actions[RUFFLE_CLIP_MAX_ACTIONS];
+ uint8_t clip_action_count, load_fired, pointer_over;
+};
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {
  const uint8_t *data; size_t size;
