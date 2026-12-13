@@ -1,0 +1,7 @@
+build/
+*.eapp
+*.o
+*.elf
+*.map
+*.d
+__pycache__/
