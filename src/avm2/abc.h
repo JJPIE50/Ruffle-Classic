@@ -14,10 +14,12 @@ struct ruffle_abc_info {
  uint32_t int_count, uint32_count, double_count, string_count, method_count, class_count, script_count;
  int32_t integers[64];
  uint32_t uints[64];
- double doubles[64];\n char strings[RUFFLE_ABC_MAX_STRINGS][RUFFLE_ABC_STRING_BYTES];
+ double doubles[64];
+ char strings[RUFFLE_ABC_MAX_STRINGS][RUFFLE_ABC_STRING_BYTES];
  struct ruffle_abc_method methods[RUFFLE_ABC_MAX_METHODS];
  uint32_t body_count;
 };
 int ruffle_abc_parse(const uint8_t *data,size_t size,struct ruffle_abc_info *out);
-int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,struct ruffle_avm2_result *result);\nint ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result);
+int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,struct ruffle_avm2_result *result);
+int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result);
 #endif

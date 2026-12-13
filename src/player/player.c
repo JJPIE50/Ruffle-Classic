@@ -429,7 +429,7 @@ static void dispatch_button_condition(struct ruffle_player*p,struct ruffle_butto
  if(!p||!b)return;
  for(unsigned j=0;j<b->action_count;j++){
   uint16_t flags=b->actions[j].conditions;
-  int match=key_code?(((flags>>9)&0x7fu)==key_code):((flags&0x01ffu)==0u||(flags&condition)!=0u);
+  int match=key_code?(((flags>>9)&0x7fu)==key_code):(flags==0u||(flags&condition)!=0u);
   if(match&&b->actions[j].size)(void)ruffle_avm1_execute(&p->avm1,b->actions[j].code,b->actions[j].size);
  }
 }

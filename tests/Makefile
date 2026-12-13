@@ -11,7 +11,7 @@ test_decompress: test_decompress.c $(COMMON) $(DECOMP)
 	$(CC) $(CFLAGS) -o $@ $^
 test_avm1: test_avm1.c ../src/avm1/avm1.c
 	$(CC) $(CFLAGS) -o $@ $^
-test_abc: test_abc.c ../src/avm2/abc.c
+test_abc: test_abc.c ../src/avm2/abc.c ../src/avm2/vm.c
 	$(CC) $(CFLAGS) -o $@ $^
 test_player: test_player.c $(PLAYER)
 	$(CC) $(CFLAGS) -Istubs -o $@ $^

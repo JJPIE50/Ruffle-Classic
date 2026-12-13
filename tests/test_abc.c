@@ -2,6 +2,7 @@
 #include "../src/avm2/abc.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 int main(void)
 {
  const uint8_t empty_abc[]={16,0,46,0,1,1,1,1,1,1,1,0,0,0,0,0};

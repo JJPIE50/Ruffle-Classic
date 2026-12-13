@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "abc.h"
 #include <math.h>
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,8 +53,8 @@ static const char *to_string(struct ruffle_avm2_result *out,avm2_value v) {
     if (v.type==V_UNDEFINED) return "undefined";
     if (v.type==V_NULL) return "null";
     if (v.type==V_BOOLEAN) return truth(v)?"true":"false";
-    if (isnan(v.number)) return "NaN";
-    if (isinf(v.number)) return v.number<0?"-Infinity":"Infinity";
+    if (v.number!=v.number) return "NaN";
+    if (v.number>DBL_MAX || v.number< -DBL_MAX) return v.number<0?"-Infinity":"Infinity";
     n=snprintf(tmp,sizeof(tmp),"%.15g",v.number);
     if (n<0) return "";
     return save_string(out,tmp,(size_t)n);
@@ -93,13 +94,15 @@ static int compare(avm2_value a,avm2_value b,unsigned op) {
     double x,y;
     if (a.type==V_STRING && b.type==V_STRING) {
         int c=strcmp(a.string?a.string:"",b.string?b.string:"");
-        if (op==0x15 || op==0x17) return c<0;
-        if (op==0x16 || op==0x18) return c<=0;
-        if (op==0x19) return c>0;
-        return c>=0;
+        if (op==0x15 || op==0xad) return c<0;
+        if (op==0x16 || op==0xae) return c<=0;
+        if (op==0x17 || op==0xaf) return c>0;
+        if (op==0x18 || op==0xb0) return c>=0;
+        if (op==0x19) return c==0;
+        return c!=0;
     }
     x=to_number(a); y=to_number(b);
-    if (isnan(x)||isnan(y)) return 0;
+    if (x!=x||y!=y) return 0;
     if (op==0x15 || op==0x17) return x<y;
     if (op==0x16 || op==0x18) return x<=y;
     if (op==0x19) return x>y;
@@ -185,7 +188,7 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             break;
         case 0x80: case 0x82: case 0x85:
             if (read_u30(m,&pc,&index) || !sp) return -1;
-            if (op==0x85) { stack[sp-1].type=V_STRING; stack[sp-1].string=to_string(out,stack[sp-1]); }
+            if (op==0x85) { v=stack[sp-1]; stack[sp-1].type=V_STRING; stack[sp-1].string=to_string(out,v); }
             break;
         case 0x81: /* kill local */
             if (read_u30(m,&pc,&index) || index>=m->local_count || index>=VM_LOCALS) return -1;
@@ -228,7 +231,12 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             else if(op==0xa1)v=vnum(to_number(a)-to_number(b));
             else if(op==0xa2)v=vnum(to_number(a)*to_number(b));
             else if(op==0xa3)v=vnum(to_number(b)==0?NAN:to_number(a)/to_number(b));
-            else if(op==0xa4)v=vnum(to_number(b)==0?NAN:fmod(to_number(a),to_number(b)));
+            else if(op==0xa4){
+                double av=to_number(a),bv=to_number(b),q;
+                if(bv==0.0 || av!=av || bv!=bv) v=vnum(NAN);
+                else { q=av/bv; if(q>9.0e15 || q< -9.0e15) v=vnum(NAN);
+                       else v=vnum(av-(double)(int64_t)q*bv); }
+            }
             else if(op==0xa5)v=vnum((int32_t)to_number(a)<<((uint32_t)to_number(b)&31u));
             else if(op==0xa6)v=vnum((int32_t)to_number(a)>>((uint32_t)to_number(b)&31u));
             else if(op==0xa7)v=vnum((uint32_t)to_number(a)>>((uint32_t)to_number(b)&31u));
