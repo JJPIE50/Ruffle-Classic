@@ -48,7 +48,7 @@ int main(void)
  }
  {
   struct ruffle_avm2_result value;
-  static const uint8_t object_code[]={0x2c,0x01,0x24,7,0x24,1,0x55,0x01,0x66,0x01,0x48};
+  static const uint8_t object_code[]={0x2c,0x01,0x24,7,0x55,0x01,0x66,0x01,0x48};
   info.string_count=2;strcpy(info.strings[1],"score");
   info.multiname_count=2;info.multiname_string[1]=1;
   info.methods[1].code=object_code;info.methods[1].code_length=sizeof object_code;info.methods[1].local_count=1;
@@ -64,5 +64,14 @@ int main(void)
   assert(ruffle_avm2_execute(&info,1,&value)==0);
   assert(value.value.type==3&&value.value.number==2);
  }
- puts("ABC parser and AVM2 scalar, object, array and property opcode tests passed");return 0;
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t array_push[]={0x24,4,0x24,9,0x56,0x02,0x24,7,0x46,0x03,0x01,0x48};
+  info.string_count=4;strcpy(info.strings[3],"push");
+  info.multiname_count=4;info.multiname_string[3]=3;
+  info.methods[1].code=array_push;info.methods[1].code_length=sizeof array_push;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==3&&value.value.number==3);
+ }
+ puts("ABC parser and AVM2 scalar, object, array, property and method tests passed");return 0;
 }
