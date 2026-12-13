@@ -7,17 +7,31 @@
 #define RUFFLE_AVM1_VARS 24
 #define RUFFLE_AVM1_CONSTS 64
 #define RUFFLE_AVM1_ARENA 768
-enum ruffle_avm1_type { AVM1_UNDEFINED, AVM1_NUMBER, AVM1_BOOLEAN, AVM1_STRING, AVM1_NULL };
+#define RUFFLE_AVM1_OBJECTS 24
+#define RUFFLE_AVM1_PROPS 12
+#define RUFFLE_AVM1_ARRAY_ITEMS 32
+enum ruffle_avm1_type { AVM1_UNDEFINED, AVM1_NUMBER, AVM1_BOOLEAN, AVM1_STRING, AVM1_NULL, AVM1_OBJECT, AVM1_ARRAY };
 struct ruffle_avm1_value { uint8_t type; double number; const char *string; };
 struct ruffle_avm1_var { char name[40]; struct ruffle_avm1_value value; };
+struct ruffle_avm1_property { char name[32]; struct ruffle_avm1_value value; };
+struct ruffle_avm1_object {
+ uint8_t used, is_array;
+ uint16_t property_count, item_count;
+ char class_name[24];
+ struct ruffle_avm1_property properties[RUFFLE_AVM1_PROPS];
+ struct ruffle_avm1_value items[RUFFLE_AVM1_ARRAY_ITEMS];
+};
 struct ruffle_avm1 {
  struct ruffle_avm1_value stack[RUFFLE_AVM1_STACK];
  struct ruffle_avm1_var vars[RUFFLE_AVM1_VARS];
+ struct ruffle_avm1_object objects[RUFFLE_AVM1_OBJECTS];
  const char *constants[RUFFLE_AVM1_CONSTS];
  char arena[RUFFLE_AVM1_ARENA];
+ char last_trace[128];
  uint16_t sp, var_count, constant_count, arena_used;
  uint32_t instructions;
  int stopped, playing, frame_delta, error;
+ struct ruffle_avm1_value return_value;
 };
 void ruffle_avm1_init(struct ruffle_avm1 *vm);
 int ruffle_avm1_execute(struct ruffle_avm1 *vm, const uint8_t *code, size_t size);

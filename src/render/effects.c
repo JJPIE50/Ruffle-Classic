@@ -11,7 +11,7 @@ static uint16_t average(const uint16_t *p,unsigned count)
  for(unsigned i=0;i<count;i++){r+=ch(p[i],11,31);g+=ch(p[i],5,63);b+=ch(p[i],0,31);}
  return pack((r+count/2)/count,(g+count/2)/count,(b+count/2)/count);
 }
-int ruffle_effects_color_matrix(uint16_t*p,unsigned w,unsigned h,unsigned stride,const int16_t*m)
+int ruffle_effects_color_matrix(uint16_t*p,unsigned w,unsigned h,unsigned stride,const int16_t m[12])
 {
  if(!p||!m||!w||!h||stride<w)return -1;
  for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++){

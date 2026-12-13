@@ -10,6 +10,7 @@ struct ruffle_abc_info {
  uint32_t int_count, uint32_count, double_count, string_count, method_count, class_count, script_count;
  int32_t integers[64];
  uint32_t uints[64];
+ double doubles[64];
  struct ruffle_abc_method methods[RUFFLE_ABC_MAX_METHODS];
  uint32_t body_count;
 };

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "abc.h"
 #include <string.h>
+#include <math.h>
 
 struct reader { const uint8_t *p; size_t n, at; };
 

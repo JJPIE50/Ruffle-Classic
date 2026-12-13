@@ -27,8 +27,8 @@ uint16_t ruffle_gradient_sample(const struct ruffle_gradient*g,int32_t x,int32_t
 {
  uint32_t t=0;
  if(!g||!g->count||g->count>RUFFLE_GRADIENT_MAX_STOPS)return 0;
- if(x>32768)x=32768;if(x< -32768)x= -32768;
- if(y>32768)y=32768;if(y< -32768)y= -32768;
+ if(x>1000000)x=1000000;if(x< -1000000)x= -1000000;
+ if(y>1000000)y=1000000;if(y< -1000000)y= -1000000;
  if(g->radial){
   int64_t fx=(int64_t)x-(int64_t)g->focal*64;
   int64_t d=isqrt64(fx*fx+(int64_t)y*y);

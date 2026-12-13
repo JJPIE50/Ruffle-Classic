@@ -16,5 +16,20 @@ int main(void)
  assert(ruffle_abc_parse(numeric_abc,sizeof numeric_abc,&info)==0);
  assert(info.method_count==1&&info.body_count==1);
  assert(ruffle_avm2_execute_numeric(&info,0,&result)==0&&result==12);
- puts("ABC parser and AVM2 numeric smoke test passed");return 0;
+ {
+  const uint8_t unary[]={0x24,5,0x91,0x93,0x48};
+  info.methods[1].code=unary;info.methods[1].code_length=sizeof unary;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute_numeric(&info,1,&result)==0&&result==5);
+ }
+ {
+  const uint8_t local[]={0x24,10,0x63,0x00,0x92,0x00,0x62,0x00,0x48};
+  info.methods[1].code=local;info.methods[1].code_length=sizeof local;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute_numeric(&info,1,&result)==0&&result==11);
+ }
+ {
+  const uint8_t dbl[]={0x2f,0x01,0x48};
+  info.double_count=2;info.doubles[1]=3.25;info.methods[1].code=dbl;info.methods[1].code_length=sizeof dbl;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute_numeric(&info,1,&result)==0&&result==3.25);
+ }
+ puts("ABC parser and AVM2 numeric opcode tests passed");return 0;
 }
