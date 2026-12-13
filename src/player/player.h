@@ -15,11 +15,21 @@
 #define RUFFLE_PLAYER_MAX_TEXTS 32
 #define RUFFLE_PLAYER_MAX_BITMAPS 16
 #define RUFFLE_PLAYER_MAX_SPRITES 24
+#define RUFFLE_PLAYER_MAX_BUTTONS 24
+#define RUFFLE_BUTTON_MAX_RECORDS 24
+#define RUFFLE_BUTTON_MAX_ACTIONS 8
 #define RUFFLE_PLAYER_MAX_FRAMES 256
 struct ruffle_shape_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_sound_ref { uint16_t id; uint8_t *pcm; size_t bytes; struct eapp_sound *handle; };
 struct ruffle_text_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_sprite_ref { uint16_t id, frame_count; const uint8_t *data; size_t size; };
+struct ruffle_button_record { uint8_t state_flags; uint16_t character_id, depth; struct ruffle_matrix matrix; };
+struct ruffle_button_action { uint16_t conditions; const uint8_t *code; size_t size; };
+struct ruffle_button_ref {
+ uint16_t id, record_count, action_count;
+ struct ruffle_button_record records[RUFFLE_BUTTON_MAX_RECORDS];
+ struct ruffle_button_action actions[RUFFLE_BUTTON_MAX_ACTIONS];
+};
 struct ruffle_display_object { uint16_t id, depth; struct ruffle_matrix matrix; };
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {
@@ -34,19 +44,22 @@ struct ruffle_player {
  struct ruffle_sound_ref sounds[RUFFLE_PLAYER_MAX_SOUNDS];
  struct ruffle_bitmap bitmaps[RUFFLE_PLAYER_MAX_BITMAPS];
  struct ruffle_sprite_ref sprites[RUFFLE_PLAYER_MAX_SPRITES];
+ struct ruffle_button_ref buttons[RUFFLE_PLAYER_MAX_BUTTONS];
  struct ruffle_display_object objects[RUFFLE_PLAYER_MAX_OBJECTS];
  struct ruffle_frame_range frames[RUFFLE_PLAYER_MAX_FRAMES];
- uint16_t shape_count, text_count, sound_count, bitmap_count, sprite_count;
+ uint16_t shape_count, text_count, sound_count, bitmap_count, sprite_count, button_count;
  unsigned object_count;
  uint16_t frame_count, applied_frame;
- uint16_t background;
- uint8_t has_abc, loaded, unsupported_tags;
+ uint16_t background, pointer_x, pointer_y, screen_width, screen_height;
+ uint8_t pointer_pressed, has_abc, loaded, unsupported_tags;
 };
 void ruffle_player_destroy(struct ruffle_player *player);
 int ruffle_player_load(struct ruffle_player *player,const uint8_t *data,size_t size);
 void ruffle_player_tick(struct ruffle_player *player,uint32_t elapsed_ms);
 void ruffle_player_seek(struct ruffle_player *player,uint16_t frame);
 void ruffle_player_render(struct ruffle_player *player,const struct eapp_framebuffer *fb);
+void ruffle_player_pointer_move(struct ruffle_player *player,int dx,int dy,unsigned width,unsigned height);
+int ruffle_player_click(struct ruffle_player *player);
 int ruffle_player_sprite_frame_objects(struct ruffle_player *player,uint16_t sprite_id,
                                        uint16_t frame,struct ruffle_display_object *out,
                                        size_t capacity,size_t *count);
