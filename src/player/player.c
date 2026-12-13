@@ -221,13 +221,31 @@ static int place2_list(struct ruffle_display_object*objects,unsigned*count,unsig
  if(flags&128u){if(parse_clip_actions(&r,version,o))return -1;}
  return 0;
 }
+static int skip_filter_bytes(struct bit_reader*r,size_t count){
+ uint8_t v;for(size_t i=0;i<count;i++)if(rd8(r,&v))return -1;return 0;
+}
 static int skip_filter_list(struct bit_reader*r){
  uint8_t count,id;if(rd8(r,&count))return -1;
  for(unsigned i=0;i<count;i++){
+  size_t bytes=0;uint8_t colors,columns,rows;
   if(rd8(r,&id))return -1;
-  size_t bytes=0;
-  switch(id){case 0:bytes=23;break;case 1:bytes=9;break;case 2:bytes=13;break;case 3:bytes=23;break;case 6:bytes=80;break;default:return -1;}
-  for(size_t j=0;j<bytes;j++){uint8_t v;if(rd8(r,&v))return -1;}
+  switch(id){
+   case 0:bytes=23;break; /* DropShadowFilter */
+   case 1:bytes=9;break;  /* BlurFilter */
+   case 2:bytes=15;break; /* GlowFilter */
+   case 3:bytes=27;break; /* BevelFilter */
+   case 4:case 7: /* GradientGlowFilter / GradientBevelFilter */
+    if(rd8(r,&colors)||skip_filter_bytes(r,(size_t)colors*5u+19u))return -1;
+    continue;
+   case 5: /* ConvolutionFilter */
+    if(rd8(r,&columns)||rd8(r,&rows))return -1;
+    if((size_t)columns*rows>256u)return -1;
+    bytes=8u+(size_t)columns*rows*4u+5u;
+    break;
+   case 6:bytes=80;break; /* ColorMatrixFilter */
+   default:return -1;
+  }
+  if(skip_filter_bytes(r,bytes))return -1;
  }
  return 0;
 }
@@ -395,7 +413,47 @@ void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*f
   ty=(((int64_t)fb->height*20-(int64_t)sh*scale/65536)/2)-((int64_t)p->movie.stage_y_min*scale/65536);
   stage.a=(int32_t)scale;stage.d=(int32_t)scale;stage.b=0;stage.c=0;stage.tx=(int32_t)tx;stage.ty=(int32_t)ty;
  }
- for(unsigned i=0;i<p->object_count;i++)render_object(p,&p->objects[i],&stage,fb,0,p->timeline.current_frame);
+ for(unsigned i=0;i<p->object_count;i++){
+  struct ruffle_display_object*o=&p->objects[i];
+  int clip_x0=0,clip_y0=0,clip_x1=(int)fb->width,clip_y1=(int)fb->height,has_clip=0;
+  uint16_t*before=0;size_t pixels=(size_t)fb->stride_pixels*fb->height;
+  /* A clipDepth object defines a depth interval; use its transformed bounds as a
+     conservative rectangular mask until path-level alpha clipping is available. */
+  if(o->clip_depth>o->depth)continue;
+  for(unsigned j=0;j<i;j++){
+   const struct ruffle_display_object*mask=&p->objects[j];
+   if(mask->clip_depth>mask->depth&&o->depth>mask->depth&&o->depth<=mask->clip_depth){
+    int32_t x0,y0,x1,y1;struct ruffle_matrix mm;struct ruffle_point q[4];
+    if(character_bounds(p,mask->id,&x0,&y0,&x1,&y1)==0){
+     compose(&stage,&mask->matrix,&mm);
+     q[0]=ruffle_matrix_apply(&mm,x0,y0);q[1]=ruffle_matrix_apply(&mm,x1,y0);
+     q[2]=ruffle_matrix_apply(&mm,x1,y1);q[3]=ruffle_matrix_apply(&mm,x0,y1);
+     int minx=q[0].x,maxx=q[0].x,miny=q[0].y,maxy=q[0].y;
+     for(unsigned k=1;k<4;k++){if(q[k].x<minx)minx=q[k].x;if(q[k].x>maxx)maxx=q[k].x;if(q[k].y<miny)miny=q[k].y;if(q[k].y>maxy)maxy=q[k].y;}
+     if(minx>clip_x0)clip_x0=minx;if(miny>clip_y0)clip_y0=miny;
+     if(maxx+1<clip_x1)clip_x1=maxx+1;if(maxy+1<clip_y1)clip_y1=maxy+1;
+     has_clip=1;
+    }
+   }
+  }
+  if(has_clip){
+   if(clip_x0<0)clip_x0=0;if(clip_y0<0)clip_y0=0;
+   if(clip_x1>(int)fb->width)clip_x1=(int)fb->width;
+   if(clip_y1>(int)fb->height)clip_y1=(int)fb->height;
+   if(clip_x0>=clip_x1||clip_y0>=clip_y1)continue;
+   if(pixels>SIZE_MAX/sizeof(uint16_t))continue;
+   before=(uint16_t*)eapp_alloc(pixels*sizeof(uint16_t));
+   if(!before)continue;
+   memcpy(before,fb->pixels,pixels*sizeof(uint16_t));
+  }
+  render_object(p,o,&stage,fb,0,p->timeline.current_frame);
+  if(before){
+   for(unsigned y=0;y<fb->height;y++)for(unsigned x=0;x<fb->width;x++)
+    if((int)x<clip_x0||(int)x>=clip_x1||(int)y<clip_y0||(int)y>=clip_y1)
+     fb->pixels[(size_t)y*fb->stride_pixels+x]=before[(size_t)y*fb->stride_pixels+x];
+   eapp_free(before);
+  }
+ }
  if(p->screen_width&&p->screen_height){int x=p->pointer_x,y=p->pointer_y;eapp_draw_line(fb,x-3,y,x+3,y,0xffff);eapp_draw_line(fb,x,y-3,x,y+3,0xffff);}
 }
 int ruffle_player_sprite_frame_objects(struct ruffle_player*p,uint16_t id,uint16_t frame,struct ruffle_display_object*out,size_t cap,size_t*count){
