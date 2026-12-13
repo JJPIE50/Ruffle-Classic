@@ -191,11 +191,12 @@ static int compare(avm2_value a,avm2_value b,unsigned op) {
 int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
                         struct ruffle_avm2_result *out) {
     const struct ruffle_abc_method *m;
-    avm2_value stack[VM_STACK],locals[VM_LOCALS];
-    unsigned sp=0,steps=0;
+    avm2_value stack[VM_STACK],locals[VM_LOCALS],scopes[16],global;
+    unsigned sp=0,steps=0,scope_count=0;
     size_t pc=0;
     if (!abc || !out || method>=RUFFLE_ABC_MAX_METHODS) return -1;
     memset(out,0,sizeof(*out));
+    global=object_new(out,0);
     m=&abc->methods[method];
     if (!m->code || m->local_count>VM_LOCALS) return -1;
     for (unsigned i=0;i<VM_LOCALS;i++) locals[i]=vtype(V_UNDEFINED);
@@ -227,6 +228,96 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             if (read_u30(m,&pc,&index) || index>=abc->string_count || index>=RUFFLE_ABC_MAX_STRINGS) return -1;
             v=vtype(V_STRING); v.string=abc->strings[index];
             if (push(stack,&sp,v)) return -1;
+            break;
+        case 0x30: case 0x1c: /* pushscope / pushwith */
+            if(!sp || scope_count>=16)return -1;
+            scopes[scope_count++]=stack[--sp];
+            break;
+        case 0x1d: /* popscope */
+            if(!scope_count)return -1;
+            scope_count--;
+            break;
+        case 0x55: { /* newobject */
+            if(read_u30(m,&pc,&index)||index>RUFFLE_AVM2_MAX_PROPERTIES||sp<index*2u)return -1;
+            v=object_new(out,0);
+            if(v.type!=V_OBJECT)return -1;
+            for(unsigned i=0;i<index;i++){
+                b=stack[--sp];a=stack[--sp];
+                if(object_set(out,v,to_string(out,a),b))return -1;
+            }
+            if(push(stack,&sp,v))return -1;
+            break;
+        }
+        case 0x56: { /* newarray */
+            if(read_u30(m,&pc,&index)||index>RUFFLE_AVM2_MAX_ITEMS||sp<index)return -1;
+            v=object_new(out,1);
+            if(v.type!=V_OBJECT)return -1;
+            struct ruffle_avm2_object *array=object_at(out,v);
+            for(unsigned i=index;i>0;i--)array->items[i-1]=stack[--sp];
+            array->item_count=(uint16_t)index;
+            if(push(stack,&sp,v))return -1;
+            break;
+        }
+        case 0x5d: case 0x5e: /* findpropstrict / findproperty */
+            if(read_u30(m,&pc,&index))return -1;
+            v=scope_count?scopes[scope_count-1]:global;
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x60: /* getlex */
+            if(read_u30(m,&pc,&index))return -1;
+            v=object_get(out,global,multiname_name(abc,index));
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x61: case 0x68: /* setproperty / initproperty */
+            if(read_u30(m,&pc,&index)||sp<2)return -1;
+            b=stack[--sp];a=stack[--sp];
+            if(object_set(out,a,multiname_name(abc,index),b))return -1;
+            break;
+        case 0x64: /* getglobalscope */
+            if(push(stack,&sp,global))return -1;
+            break;
+        case 0x65: /* getscopeobject */
+            if(pc>=m->code_length)return -1;
+            index=m->code[pc++];
+            if(index>=scope_count||push(stack,&sp,scopes[index]))return -1;
+            break;
+        case 0x66: /* getproperty */
+            if(read_u30(m,&pc,&index)||!sp)return -1;
+            a=stack[--sp];
+            v=object_get(out,a,multiname_name(abc,index));
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x6a: /* deleteproperty */
+            if(read_u30(m,&pc,&index)||!sp)return -1;
+            a=stack[--sp];v=vbool(0);
+            {
+                struct ruffle_avm2_object *obj=object_at(out,a);
+                const char *prop=multiname_name(abc,index);
+                if(obj&&prop)for(unsigned i=0;i<obj->property_count;i++)if(strcmp(obj->properties[i].name,prop)==0){
+                    for(unsigned j=i+1;j<obj->property_count;j++)obj->properties[j-1]=obj->properties[j];
+                    obj->property_count--;v=vbool(1);break;
+                }
+            }
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x6c: /* getslot */
+            if(read_u30(m,&pc,&index)||!sp||index==0)return -1;
+            a=stack[--sp];
+            {
+                struct ruffle_avm2_object *obj=object_at(out,a);
+                v=(obj&&index<=obj->item_count)?obj->items[index-1]:vtype(V_UNDEFINED);
+            }
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x6d: /* setslot */
+            if(read_u30(m,&pc,&index)||sp<2||index==0)return -1;
+            b=stack[--sp];a=stack[--sp];
+            {
+                struct ruffle_avm2_object *obj=object_at(out,a);
+                if(!obj||index>RUFFLE_AVM2_MAX_ITEMS)return -1;
+                while(obj->item_count<index)obj->items[obj->item_count++]=vtype(V_UNDEFINED);
+                obj->items[index-1]=b;
+            }
             break;
         case 0x2d: case 0x2e: case 0x2f:
             if (read_u30(m,&pc,&index) || index>=64) return -1;
