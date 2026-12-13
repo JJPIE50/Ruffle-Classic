@@ -63,6 +63,43 @@ static int store_bitmap(struct ruffle_player*p,uint16_t code,const uint8_t*b,siz
  rc=ruffle_bitmap_decode_tag(b,n,code,&bm,eapp_alloc,eapp_free);if(rc)return rc;
  p->bitmaps[p->bitmap_count++]=bm;return 0;
 }
+static int store_button(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
+ struct bit_reader r;uint16_t id,offset=0;size_t pos;struct ruffle_button_ref*button=0;
+ if(n<3||(code!=7&&code!=34))return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));
+ for(unsigned i=0;i<p->button_count;i++)if(p->buttons[i].id==id){button=&p->buttons[i];break;}
+ if(!button){if(p->button_count>=RUFFLE_PLAYER_MAX_BUTTONS)return -1;button=&p->buttons[p->button_count++];}
+ memset(button,0,sizeof(*button));button->id=id;pos=2;
+ if(code==34){if(pos+3>n)return -1;pos++;offset=(uint16_t)(b[pos]|((uint16_t)b[pos+1]<<8));pos+=2;(void)offset;}
+ while(pos<n){
+  uint8_t flags=b[pos++];if(!flags)break;
+  if(button->record_count>=RUFFLE_BUTTON_MAX_RECORDS)return -1;
+  r.p=b+pos;r.n=n-pos;r.bit=0;
+  struct ruffle_button_record*record=&button->records[button->record_count];
+  record->state_flags=flags;
+  if(rd16(&r,&record->character_id)||rd16(&r,&record->depth)||parse_matrix(&r,&record->matrix))return -1;
+  if(code==34&&skip_cxform(&r,1))return -1;
+  if(flags&0x10u)return -2; /* Button filter lists are not decoded yet. */
+  if(flags&0x20u){uint8_t blend;if(rd8(&r,&blend))return -1;}
+  pos+=r.bit/8u;button->record_count++;
+ }
+ if(code==34&&pos<n){
+  while(pos+4<=n&&button->action_count<RUFFLE_BUTTON_MAX_ACTIONS){
+   uint16_t size=(uint16_t)(b[pos]|((uint16_t)b[pos+1]<<8));uint16_t conditions;size_t action_start;
+   pos+=2;if(pos+2>n)return -1;conditions=(uint16_t)(b[pos]|((uint16_t)b[pos+1]<<8));pos+=2;action_start=pos;
+   size_t script_size=size?((size>=4)?(size_t)size-4u:0u):(n-pos);
+   if(script_size>n-pos)return -1;
+   button->actions[button->action_count].conditions=conditions;
+   button->actions[button->action_count].code=b+pos;
+   button->actions[button->action_count].size=script_size;button->action_count++;
+   pos+=script_size;if(size==0)break;
+   if(pos<action_start)return -1;
+  }
+ }
+ return 0;
+}
+static struct ruffle_button_ref *find_button(struct ruffle_player*p,uint16_t id){
+ for(unsigned i=0;i<p->button_count;i++)if(p->buttons[i].id==id)return &p->buttons[i];return 0;
+}
 static int store_sprite(struct ruffle_player*p,const uint8_t*b,size_t n){
  uint16_t id,frames;if(n<4)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));frames=(uint16_t)(b[2]|((uint16_t)b[3]<<8));
  for(unsigned i=0;i<p->sprite_count;i++)if(p->sprites[i].id==id){p->sprites[i].frame_count=frames;p->sprites[i].data=b+4;p->sprites[i].size=n-4;return 0;}
@@ -77,6 +114,7 @@ static int store_assets(struct ruffle_player*p,const uint8_t*d,size_t n,unsigned
   else if(code==10||code==13||code==48||code==62||code==75){if(ruffle_font_parse_tag(&p->fonts,code,b,len))p->unsupported_tags++;}
   else if(code==11||code==33){if(store_text(p,code,b,len))p->unsupported_tags++;}
   else if(code==20||code==36){if(store_bitmap(p,code,b,len))p->unsupported_tags++;}
+  else if(code==7||code==34){if(store_button(p,code,b,len))p->unsupported_tags++;}
   else if(code==39){int added=store_sprite(p,b,len);if(added<0)p->unsupported_tags++;else if(added>0&&store_assets(p,b+4,len-4,recursion+1))p->unsupported_tags++;}
   else if(code==0)break;
  }
@@ -105,6 +143,33 @@ static int place2_list(struct ruffle_display_object*objects,unsigned*count,unsig
  if(flags&64u){uint16_t clip;if(rd16(&r,&clip))return -1;}
  return 0;
 }
+static int skip_filter_list(struct bit_reader*r){
+ uint8_t count,id;if(rd8(r,&count))return -1;
+ for(unsigned i=0;i<count;i++){
+  if(rd8(r,&id))return -1;
+  size_t bytes=0;
+  switch(id){case 0:bytes=23;break;case 1:bytes=9;break;case 2:bytes=13;break;case 3:bytes=23;break;case 6:bytes=80;break;default:return -1;}
+  for(size_t j=0;j<bytes;j++){uint8_t v;if(rd8(r,&v))return -1;}
+ }
+ return 0;
+}
+static int place3_list(struct ruffle_display_object*objects,unsigned*count,unsigned cap,const uint8_t*b,size_t n){
+ struct bit_reader r;uint8_t flags,flags2;uint16_t depth,id=0;struct ruffle_display_object*o;
+ r.p=b;r.n=n;r.bit=0;if(rd8(&r,&flags)||rd8(&r,&flags2)||rd16(&r,&depth))return -1;
+ if((flags2&8u)||((flags2&16u)&&(flags&2u)))if(rd_cstr(&r))return -1;
+ if((flags&2u)&&rd16(&r,&id))return -1;
+ o=list_put(objects,count,cap,depth);if(!o)return -1;if(flags&2u)o->id=id;
+ if((flags&4u)&&parse_matrix(&r,&o->matrix))return -1;
+ if((flags&8u)&&skip_cxform(&r,1))return -1;
+ if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;}
+ if(flags&32u&&rd_cstr(&r))return -1;
+ if(flags&64u){uint16_t clip_depth;if(rd16(&r,&clip_depth))return -1;}
+ if((flags2&1u)&&skip_filter_list(&r))return -1;
+ if(flags2&2u){uint8_t blend;if(rd8(&r,&blend))return -1;}
+ if(flags2&4u){uint8_t cache;if(rd8(&r,&cache))return -1;}
+ if(flags&128u)return -2; /* ClipActions need the SWF event-dispatch subsystem. */
+ return 0;
+}
 static void remove_object1_list(struct ruffle_display_object*o,unsigned*n,const uint8_t*b,size_t len){if(len>=4)list_remove(o,n,(uint16_t)(b[2]|((uint16_t)b[3]<<8)));}
 static void remove_object2_list(struct ruffle_display_object*o,unsigned*n,const uint8_t*b,size_t len){if(len>=2)list_remove(o,n,(uint16_t)(b[0]|((uint16_t)b[1]<<8)));}
 static void apply_frame_tags(struct ruffle_player*p,unsigned frame){
@@ -118,6 +183,7 @@ static void apply_frame_tags(struct ruffle_player*p,unsigned frame){
   case 15:if(len>=2)play_sound(p,(uint16_t)(b[0]|((uint16_t)b[1]<<8)));break;
   case 26:if(place2_list(p->objects,&p->object_count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))p->unsupported_tags++;break;
   case 28:remove_object2_list(p->objects,&p->object_count,b,len);break;
+  case 70:if(place3_list(p->objects,&p->object_count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))p->unsupported_tags++;break;
   default:break;
   }
  }
@@ -164,6 +230,38 @@ static void compose(const struct ruffle_matrix*a,const struct ruffle_matrix*b,st
  out->tx=(int32_t)(((int64_t)a->a*b->tx+(int64_t)a->c*b->ty)/65536+a->tx);out->ty=(int32_t)(((int64_t)a->b*b->tx+(int64_t)a->d*b->ty)/65536+a->ty);
 }
 static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame);
+static int character_bounds(struct ruffle_player*p,uint16_t id,int32_t*xmin,int32_t*ymin,int32_t*xmax,int32_t*ymax){
+ for(unsigned i=0;i<p->shape_count;i++)if(p->shapes[i].id==id){
+  struct bit_reader r;r.p=p->shapes[i].data+2;r.n=p->shapes[i].size-2;r.bit=0;
+  uint32_t n,v;if(bits(&r,5,&n)||n>31||bits(&r,n,&v))return -1;*xmin=sbits(v,n);
+  if(bits(&r,n,&v))return -1;*xmax=sbits(v,n);
+  if(bits(&r,n,&v))return -1;*ymin=sbits(v,n);
+  if(bits(&r,n,&v))return -1;*ymax=sbits(v,n);return 0;
+ }
+ for(unsigned i=0;i<p->bitmap_count;i++)if(p->bitmaps[i].id==id){*xmin=0;*ymin=0;*xmax=(int32_t)p->bitmaps[i].width*20;*ymax=(int32_t)p->bitmaps[i].height*20;return 0;}
+ for(unsigned i=0;i<p->text_count;i++)if(p->texts[i].id==id){
+  struct bit_reader r;r.p=p->texts[i].data+2;r.n=p->texts[i].size-2;r.bit=0;
+  uint32_t n,v;if(bits(&r,5,&n)||n>31||bits(&r,n,&v))return -1;*xmin=sbits(v,n);
+  if(bits(&r,n,&v))return -1;*xmax=sbits(v,n);if(bits(&r,n,&v))return -1;*ymin=sbits(v,n);
+  if(bits(&r,n,&v))return -1;*ymax=sbits(v,n);return 0;
+ }
+ return -1;
+}
+static int button_contains(struct ruffle_player*p,const struct ruffle_button_ref*b,const struct ruffle_matrix*parent){
+ if(!p||!b)return 0;
+ for(unsigned i=0;i<b->record_count;i++)if(b->records[i].state_flags&8u){
+  int32_t x0,y0,x1,y1;struct ruffle_matrix m;struct ruffle_point q[4];
+  if(character_bounds(p,b->records[i].character_id,&x0,&y0,&x1,&y1))continue;
+  compose(parent,&b->records[i].matrix,&m);
+  q[0]=ruffle_matrix_apply(&m,x0,y0);q[1]=ruffle_matrix_apply(&m,x1,y0);
+  q[2]=ruffle_matrix_apply(&m,x1,y1);q[3]=ruffle_matrix_apply(&m,x0,y1);
+  int minx=q[0].x,maxx=q[0].x,miny=q[0].y,maxy=q[0].y;
+  for(unsigned k=1;k<4;k++){if(q[k].x<minx)minx=q[k].x;if(q[k].x>maxx)maxx=q[k].x;if(q[k].y<miny)miny=q[k].y;if(q[k].y>maxy)maxy=q[k].y;}
+  if(p->pointer_x>=minx&&p->pointer_x<=maxx&&p->pointer_y>=miny&&p->pointer_y<=maxy)return 1;
+ }
+ return 0;
+}
+
 static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*s,const struct ruffle_matrix*m,const struct eapp_framebuffer*fb,unsigned depth,unsigned wanted){
  struct ruffle_display_object objs[RUFFLE_PLAYER_MAX_OBJECTS];unsigned count=0,frame=0;size_t pos=0;
  if(!s||depth>8||!s->frame_count)return;wanted%=s->frame_count;
@@ -175,6 +273,7 @@ static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*
   else if(code==5)remove_object1_list(objs,&count,b,len);
   else if(code==26){if(place2_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))continue;}
   else if(code==28)remove_object2_list(objs,&count,b,len);
+  else if(code==70){if(place3_list(objs,&count,RUFFLE_PLAYER_MAX_OBJECTS,b,len))p->unsupported_tags++;}
  }
  for(unsigned i=0;i<count;i++)render_object(p,&objs[i],m,fb,depth+1,wanted);
 }
@@ -184,6 +283,14 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  for(unsigned b=0;b<p->bitmap_count;b++)if(p->bitmaps[b].id==o->id){ruffle_bitmap_render(&p->bitmaps[b],fb,&final);return;}
  for(unsigned t=0;t<p->text_count;t++)if(p->texts[t].id==o->id){(void)ruffle_text_render_tag(p->texts[t].data,p->texts[t].size,p->texts[t].tag_code,&p->fonts,fb,&final);return;}
  for(unsigned s=0;s<p->sprite_count;s++)if(p->sprites[s].id==o->id){render_sprite(p,&p->sprites[s],&final,fb,depth+1,frame);return;}
+ struct ruffle_button_ref*button=find_button(p,o->id);
+ if(button&&depth<8){
+  int over=button_contains(p,button,&final);uint8_t state=p->pointer_pressed?4u:(over?2u:1u);
+  for(unsigned i=0;i<button->record_count;i++)if(button->records[i].state_flags&state){
+   struct ruffle_display_object child;child.id=button->records[i].character_id;child.depth=button->records[i].depth;child.matrix=button->records[i].matrix;
+   render_object(p,&child,&final,fb,depth+1,frame);
+  }
+ }
 }
 void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*fb){
  struct ruffle_matrix stage;int32_t sw,sh;int64_t sx,sy,scale,tx,ty;if(!p||!p->loaded||!fb)return;eapp_clear(fb,p->background);
@@ -195,6 +302,7 @@ void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*f
   stage.a=(int32_t)scale;stage.d=(int32_t)scale;stage.b=0;stage.c=0;stage.tx=(int32_t)tx;stage.ty=(int32_t)ty;
  }
  for(unsigned i=0;i<p->object_count;i++)render_object(p,&p->objects[i],&stage,fb,0,p->timeline.current_frame);
+ if(p->screen_width&&p->screen_height){int x=p->pointer_x,y=p->pointer_y;eapp_draw_line(fb,x-3,y,x+3,y,0xffff);eapp_draw_line(fb,x,y-3,x,y+3,0xffff);}
 }
 int ruffle_player_sprite_frame_objects(struct ruffle_player*p,uint16_t id,uint16_t frame,struct ruffle_display_object*out,size_t cap,size_t*count){
  if(!p||!out||!count)return -1;for(unsigned i=0;i<p->sprite_count;i++)if(p->sprites[i].id==id){
@@ -207,8 +315,40 @@ int ruffle_player_sprite_frame_objects(struct ruffle_player*p,uint16_t id,uint16
    else if(code==5)remove_object1_list(objs,&n,b,len);
    else if(code==26){if(place2_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len))return -1;}
    else if(code==28)remove_object2_list(objs,&n,b,len);
+   else if(code==70){if(place3_list(objs,&n,RUFFLE_PLAYER_MAX_OBJECTS,b,len))return -1;}
   }
   if(n>cap)return -2;memcpy(out,objs,n*sizeof(*out));*count=n;return 0;
  }
  return -3;
+}
+
+void ruffle_player_pointer_move(struct ruffle_player*p,int dx,int dy,unsigned width,unsigned height){
+ if(!p)return;p->screen_width=(uint16_t)(width>65535u?65535u:width);p->screen_height=(uint16_t)(height>65535u?65535u:height);
+ if(!width||!height)return;
+ int x=(int)p->pointer_x+dx,y=(int)p->pointer_y+dy;
+ if(x<0)x=0;if(y<0)y=0;if(x>=(int)width)x=(int)width-1;if(y>=(int)height)y=(int)height-1;
+ p->pointer_x=(uint16_t)x;p->pointer_y=(uint16_t)y;
+}
+int ruffle_player_click(struct ruffle_player*p){
+ if(!p||!p->loaded)return -1;int activated=0;
+ struct ruffle_matrix stage;int32_t sw=p->movie.stage_x_max-p->movie.stage_x_min,sh=p->movie.stage_y_max-p->movie.stage_y_min;
+ if(sw<=0||sh<=0)ruffle_matrix_identity(&stage);
+ else{
+  unsigned width=p->screen_width?p->screen_width:320u,height=p->screen_height?p->screen_height:240u;
+  int64_t sx=((int64_t)width*20*65536)/sw,sy=((int64_t)height*20*65536)/sh,scale=sx<sy?sx:sy;
+  stage.a=(int32_t)scale;stage.d=(int32_t)scale;stage.b=0;stage.c=0;
+  stage.tx=(int32_t)(((int64_t)width*20-(int64_t)sw*scale/65536)/2-((int64_t)p->movie.stage_x_min*scale/65536));
+  stage.ty=(int32_t)(((int64_t)height*20-(int64_t)sh*scale/65536)/2-((int64_t)p->movie.stage_y_min*scale/65536));
+ }
+ p->pointer_pressed=1;
+ for(unsigned i=0;i<p->object_count;i++){
+  struct ruffle_matrix m;compose(&stage,&p->objects[i].matrix,&m);
+  struct ruffle_button_ref*b=find_button(p,p->objects[i].id);
+  if(!b||!button_contains(p,b,&m))continue;
+  for(unsigned j=0;j<b->action_count;j++){
+   uint16_t c=b->actions[j].conditions;
+   if((c&1u)||c==0){if(b->actions[j].size)(void)ruffle_avm1_execute(&p->avm1,b->actions[j].code,b->actions[j].size);activated++;}
+  }
+ }
+ p->pointer_pressed=0;return activated;
 }

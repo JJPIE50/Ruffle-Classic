@@ -28,7 +28,7 @@ static int load_default_movie(void){
  expanded=(uint8_t*)eapp_alloc(declared);if(!expanded){eapp_free(raw);load_error=3;return -1;}
  rc=ruffle_swf_expand(raw,raw_size,expanded,declared,&expanded_size,app_alloc,app_free);eapp_free(raw);
  if(rc!=RUFFLE_EXPAND_OK||ruffle_player_load(&player,expanded,expanded_size)!=0){eapp_free(expanded);load_error=5;return -1;}
- movie_bytes=expanded;movie_size=expanded_size;loaded=1;last_tick=eapp_ticks_ms();
+ movie_bytes=expanded;movie_size=expanded_size;loaded=1;ruffle_player_pointer_move(&player,160,120,320,240);last_tick=eapp_ticks_ms();
  eapp_log("ruffleclassic: SWF loaded into native player");return 0;
 }
 static void init(void){eapp_log("ruffleclassic: native Flash runtime starting");eapp_random_seed(eapp_ticks_ms()^0x52554646u);}
@@ -36,9 +36,10 @@ static void input(const struct eapp_input_event*event){
  if(event->type!=EAPP_INPUT_PRESS)return;
  switch(event->button){
  case EAPP_BUTTON_MENU:eapp_request_exit();break;
- case EAPP_BUTTON_PREVIOUS:selection=selection>0?selection-1:2;break;
- case EAPP_BUTTON_NEXT:selection=selection<2?selection+1:0;break;
+ case EAPP_BUTTON_PREVIOUS:if(loaded)ruffle_player_pointer_move(&player,-8,0,320,240);else selection=selection>0?selection-1:2;break;
+ case EAPP_BUTTON_NEXT:if(loaded)ruffle_player_pointer_move(&player,8,0,320,240);else selection=selection<2?selection+1:0;break;
  case EAPP_BUTTON_CENTER:
+  if(loaded){(void)ruffle_player_click(&player);break;}
   if(selection==0)(void)load_default_movie();
   else if(selection==1&&loaded){if(player.timeline.playing)ruffle_timeline_stop(&player.timeline);else ruffle_timeline_play(&player.timeline);}
   else if(selection==2&&loaded)ruffle_player_seek(&player,(uint16_t)(player.timeline.current_frame+1));

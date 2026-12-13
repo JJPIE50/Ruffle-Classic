@@ -17,17 +17,28 @@ int main(void){
   assert(p.sound_count==1&&p.sounds[0].handle!=0&&test_sound_play_count==1);ruffle_player_destroy(&p);
  }
  {
-  /* DefineSprite #2 has one frame containing PlaceObject #7 at depth 3. */
   const uint8_t sprite_swf[]={'F','W','S',6,43,0,0,0,0x08,0x00,0x00,0x0c,1,0,
-   0xcf,0x09, 2,0,1,0, 5,1,7,0,3,0,0, 0x40,0,0,0,
-   0x86,0x06,6,1,0,2,0,0, 0x40,0,0,0};
+   0xcf,0x09,2,0,1,0,5,1,7,0,3,0,0,0x40,0,0,0,
+   0x86,0x06,6,1,0,2,0,0,0x40,0,0,0};
   struct ruffle_display_object objects[8];size_t count=0;
   assert(ruffle_player_load(&p,sprite_swf,sizeof sprite_swf)==0);
   assert(p.sprite_count==1&&p.sprites[0].id==2&&p.sprites[0].frame_count==1);
   assert(p.object_count==1&&p.objects[0].id==2);
   assert(ruffle_player_sprite_frame_objects(&p,2,0,objects,8,&count)==0);
-  assert(count==1&&objects[0].id==7&&objects[0].depth==3);
-  ruffle_player_destroy(&p);
+  assert(count==1&&objects[0].id==7&&objects[0].depth==3);ruffle_player_destroy(&p);
  }
- puts("Player root timeline, nested sprite, and PCM sound tests passed");return 0;
+ {
+  const uint8_t button_swf[]={
+   'F','W','S',6,71,0,0,0,0x08,0x00,0x00,0x0c,1,0,
+   0x16,0x09,3,0,5,2,0,1,0,120,156,251,255,159,129,225,63,16,2,0,20,243,3,253,
+   0x93,0x08,4,0,0,10,0, 9,3,0,1,0,0,0,0, 0,0,1,0,7,0,
+   0x86,0x06,6,1,0,4,0,0,0x40,0,0,0
+  };
+  assert(ruffle_player_load(&p,button_swf,sizeof button_swf)==0);
+  assert(p.bitmap_count==1&&p.button_count==1&&p.object_count==1);
+  ruffle_player_pointer_move(&p,-160,-120,320,240);
+  assert(ruffle_player_click(&p)==1);
+  assert(p.avm1.stopped);ruffle_player_destroy(&p);
+ }
+ puts("Player root, nested sprite, sound, and button activation tests passed");return 0;
 }

@@ -30,16 +30,16 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 - **SWF parsing:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
 - **AVM1 partial interpreter:** ActionPush, constant pools, arithmetic/logic, variables, string operations, stack helpers, conditional/unconditional branches, frame waits and timeline controls. Objects, functions, prototype chains, clip events and built-ins remain absent.
 - **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores bytecode. The numeric interpreter adds locals, integer/uint pushes, conversions, arithmetic, bitwise operations and branches. It is not an AVM2 object/scope/class runtime.
-- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, lossless DefineBitsLossless/2 RGB/ARGB bitmap decoding and alpha blending, PlaceObject/PlaceObject2/RemoveObject/RemoveObject2, and recursive nested DefineSprite frame replay.
+- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, lossless DefineBitsLossless/2 RGB/ARGB bitmap decoding and alpha blending, PlaceObject/PlaceObject2/basic PlaceObject3/RemoveObject/RemoveObject2, recursive nested DefineSprite frame replay, DefineButton/DefineButton2 state records, simple hit testing and click-wheel pointer activation.
 - **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
 - **Audio seed:** decodes and plays DefineSound uncompressed PCM (format 3) from StartSound, including unsigned 8-bit conversion and 5512 Hz to 11025 Hz resampling. MP3, ADPCM, streaming audio and full SoundInfo looping/pan/volume semantics are not implemented.
 - **Text/font fallback:** DefineFont2/3 glyph code-table mapping and DefineText/DefineText2 record parsing rendered through the SDK's built-in 5x7 font. Embedded glyph outlines, kerning, advanced layout and non-ASCII glyph rasterization are still unsupported.
-- **Host tests:** FWS parsing, CWS/ZWS decompression, AVM1 arithmetic/branching, ABC/AVM2 numeric methods, sprite timelines, PCM playback, fonts and lossless bitmaps.
+- **Host tests:** FWS parsing, CWS/ZWS decompression, AVM1 arithmetic/branching, ABC/AVM2 numeric methods, nested sprite timelines, button click dispatch, PCM playback, fonts and lossless bitmap decode/render.
 
 ## Not yet complete
 
 - SWF shape-style and edge-record decoding, gradients, bitmap fills, morph shapes, masks, filters and full display-list semantics
-- full button visuals/actions and pointer hit testing, clip events, PlaceObject3, masks, morphs, filters, nested-sprite event semantics and complete frame-script/timeline semantics
+- complete button transition/action-condition handling, button filter/blend rendering, clip events, advanced PlaceObject3 filters/clip actions, masks, morphs, nested-sprite event semantics and full frame-script/timeline semantics
 - full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
 - full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
 - embedded font glyph-outline rasterization, full DefineText layout, kerning, font metrics, CFF fonts and non-ASCII text rendering
