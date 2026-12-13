@@ -8,24 +8,26 @@ int main(void){
  struct ruffle_player p;
  assert(ruffle_player_load(&p,swf,sizeof swf)==0);
  assert(p.loaded&&p.movie.frame_count==2&&p.frame_count==2);
- assert(p.timeline.current_frame==0);
- ruffle_player_tick(&p,100);
- assert(p.timeline.current_frame==1);
- ruffle_player_seek(&p,0);
- assert(p.timeline.current_frame==0);
- ruffle_player_destroy(&p);
+ assert(p.timeline.current_frame==0);ruffle_player_tick(&p,100);assert(p.timeline.current_frame==1);
+ ruffle_player_seek(&p,0);assert(p.timeline.current_frame==0);ruffle_player_destroy(&p);
  {
-  const uint8_t sound_swf[]={
-   'F','W','S',6,36,0,0,0,0x08,0x00,0x00,0x0c,1,0,
-   0x8b,0x03, 1,0,0x3c,4,0,0,0,128,0,255,127,
-   0xc3,0x03, 1,0,0,
-   0x40,0,0,0
-  };
-  test_sound_play_count=0;
-  assert(ruffle_player_load(&p,sound_swf,sizeof sound_swf)==0);
-  assert(p.sound_count==1&&p.sounds[0].handle!=0);
-  assert(test_sound_play_count==1);
+  const uint8_t sound_swf[]={'F','W','S',6,36,0,0,0,0x08,0x00,0x00,0x0c,1,0,
+   0x8b,0x03,1,0,0x3c,4,0,0,0,128,0,255,127,0xc3,0x03,1,0,0,0x40,0,0,0};
+  test_sound_play_count=0;assert(ruffle_player_load(&p,sound_swf,sizeof sound_swf)==0);
+  assert(p.sound_count==1&&p.sounds[0].handle!=0&&test_sound_play_count==1);ruffle_player_destroy(&p);
+ }
+ {
+  /* DefineSprite #2 has one frame containing PlaceObject #7 at depth 3. */
+  const uint8_t sprite_swf[]={'F','W','S',6,43,0,0,0,0x08,0x00,0x00,0x0c,1,0,
+   0xcf,0x09, 2,0,1,0, 5,1,7,0,3,0,0, 0x40,0,0,0,
+   0x86,0x06,6,1,0,2,0,0, 0x40,0,0,0};
+  struct ruffle_display_object objects[8];size_t count=0;
+  assert(ruffle_player_load(&p,sprite_swf,sizeof sprite_swf)==0);
+  assert(p.sprite_count==1&&p.sprites[0].id==2&&p.sprites[0].frame_count==1);
+  assert(p.object_count==1&&p.objects[0].id==2);
+  assert(ruffle_player_sprite_frame_objects(&p,2,0,objects,8,&count)==0);
+  assert(count==1&&objects[0].id==7&&objects[0].depth==3);
   ruffle_player_destroy(&p);
  }
- puts("Player timeline and PCM sound playback smoke tests passed");return 0;
+ puts("Player root timeline, nested sprite, and PCM sound tests passed");return 0;
 }

@@ -6,7 +6,7 @@ KIND ?= game
 SOURCES := main.c \
     src/swf/swf.c src/swf/tags.c src/swf/decompress.c \
     src/avm1/avm1.c src/avm2/abc.c \
-    src/render/render.c src/render/shape.c src/player/player.c src/runtime/timeline.c \
+    src/render/render.c src/render/shape.c src/render/bitmap.c src/player/player.c src/runtime/timeline.c \
     src/audio/pcm.c src/text/text.c src/text/font.c \
     vendor/miniz/miniz_tinfl.c vendor/lzma/LzmaDec.c
 ICON := icon.png

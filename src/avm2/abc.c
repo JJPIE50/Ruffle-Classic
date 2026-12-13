@@ -94,7 +94,7 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
     }
     if (read_u30(&r, &count)) return -1;
     out->uint32_count = count;
-    for (i = 1; i < count; ++i) if (read_u30(&r, &x)) return -1;
+    for (i = 1; i < count; ++i) { if (read_u30(&r, &x)) return -1; if (i < 64) out->uints[i] = x; }
 
     if (read_u30(&r, &count)) return -1;
     out->double_count = count;
@@ -212,85 +212,86 @@ static int read_s24(const uint8_t *p)
     if (v & 0x800000) v |= (int32_t)0xff000000;
     return (int)v;
 }
-int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,
-                                uint32_t method, double *result)
-{
-    const struct ruffle_abc_method *m;
-    double stack[64];
-    unsigned sp = 0, steps = 0;
-    size_t pc = 0;
-    if (!abc || !result || method >= RUFFLE_ABC_MAX_METHODS) return -1;
-    m = &abc->methods[method];
-    if (!m->code) return -1;
-    while (pc < m->code_length && steps++ < 10000) {
-        uint8_t op = m->code[pc++];
-        double a, b;
-        switch (op) {
-        case 0x20: if (sp == 64) return -1; stack[sp++] = 0; break;
-        case 0x24: if (pc >= m->code_length || sp == 64) return -1;
-                   stack[sp++] = (int8_t)m->code[pc++]; break;
-        case 0x25: {
-            uint32_t v = 0; unsigned shift = 0; uint8_t byte;
-            do { if (pc >= m->code_length || shift > 28) return -1;
-                 byte = m->code[pc++]; v |= (uint32_t)(byte & 127u) << shift; shift += 7;
-            } while (byte & 128u);
-            if (sp == 64) return -1; stack[sp++] = (int32_t)v; break;
-        }
-        case 0x26: if (sp == 64) return -1; stack[sp++] = 1; break;
-        case 0x27: if (sp == 64) return -1; stack[sp++] = 0; break;
-        case 0x29: if (!sp) return -1; --sp; break;
-        case 0x2a: if (!sp || sp == 64) return -1; stack[sp] = stack[sp-1]; ++sp; break;
-        case 0x2b: if (sp < 2) return -1; a = stack[sp-1]; stack[sp-1] = stack[sp-2]; stack[sp-2] = a; break;
-        case 0x2d: {
-            uint32_t index;
-            if (pc >= m->code_length || sp == 64) return -1;
-            index = m->code[pc++];
-            if (index >= abc->int_count || index >= 64) return -1;
-            stack[sp++] = abc->integers[index]; break;
-        }
-        case 0x90: if (!sp) return -1; stack[sp-1] = -stack[sp-1]; break;
-        case 0x97: if (!sp) return -1; stack[sp-1] = ~(int32_t)stack[sp-1]; break;
-        case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xab: case 0xac:
-            if (sp < 2) return -1;
-            b = stack[--sp]; a = stack[--sp];
-            if (op == 0xa0) stack[sp++] = a + b;
-            else if (op == 0xa1) stack[sp++] = a - b;
-            else if (op == 0xa2) stack[sp++] = a * b;
-            else if (op == 0xa3) stack[sp++] = b == 0 ? 0 : a / b;
-            else stack[sp++] = a == b ? 1 : 0;
-            break;
-        case 0x10: case 0x11: case 0x12: case 0x13: case 0x14:
-        case 0x15: case 0x16: case 0x17: case 0x18: {
-            int offset, take = 1;
-            if (pc + 3 > m->code_length) return -1;
-            offset = read_s24(m->code + pc); pc += 3;
-            if (op != 0x10) {
-                if (!sp) return -1;
-                a = stack[--sp];
-                if (op == 0x11) take = a != 0;
-                else if (op == 0x12) take = a == 0;
-                else {
-                    if (!sp) return -1;
-                    b = stack[--sp];
-                    if (op == 0x13) take = a == b;
-                    else if (op == 0x14) take = a != b;
-                    else if (op == 0x15) take = a < b;
-                    else if (op == 0x16) take = a <= b;
-                    else if (op == 0x17) take = a > b;
-                    else take = a >= b;
-                }
-            }
-            if (take) {
-                long target = (long)pc + offset;
-                if (target < 0 || (size_t)target > m->code_length) return -1;
-                pc = (size_t)target;
-            }
-            break;
-        }
-        case 0x47: *result = 0; return 0;
-        case 0x48: if (!sp) return -1; *result = stack[--sp]; return 0;
-        default: return -2; /* opcode needs the full AVM2 object/scope runtime */
-        }
-    }
-    return -1;
+int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result){
+ const struct ruffle_abc_method*m;double stack[64],locals[32]={0};unsigned sp=0,steps=0;size_t pc=0;
+ if(!abc||!result||method>=RUFFLE_ABC_MAX_METHODS)return -1;
+ m=&abc->methods[method];if(!m->code)return -1;
+ while(pc<m->code_length&&steps++<10000){
+  uint8_t op=m->code[pc++];double a,b;uint32_t index;
+  switch(op){
+  case 0x20:if(sp==64)return -1;stack[sp++]=0;break; /* pushnull */
+  case 0x21:if(sp==64)return -1;stack[sp++]=0;break; /* pushundefined */
+  case 0x24:if(pc>=m->code_length||sp==64)return -1;stack[sp++]=(int8_t)m->code[pc++];break;
+  case 0x25:{uint32_t v=0;unsigned shift=0;uint8_t byte;do{if(pc>=m->code_length||shift>28)return -1;byte=m->code[pc++];v|=(uint32_t)(byte&127u)<<shift;shift+=7;}while(byte&128u);if(sp==64)return -1;stack[sp++]=(int32_t)v;break;}
+  case 0x26:if(sp==64)return -1;stack[sp++]=1;break;
+  case 0x27:if(sp==64)return -1;stack[sp++]=0;break;
+  case 0x28:if(sp==64)return -1;stack[sp++]=0;break;
+  case 0x29:if(!sp)return -1;--sp;break;
+  case 0x2a:if(!sp||sp==64)return -1;stack[sp]=stack[sp-1];++sp;break;
+  case 0x2b:if(sp<2)return -1;a=stack[sp-1];stack[sp-1]=stack[sp-2];stack[sp-2]=a;break;
+  case 0x2d:case 0x2e:{
+   unsigned shift=0;uint8_t byte;index=0;
+   do{if(pc>=m->code_length||shift>28)return -1;byte=m->code[pc++];index|=(uint32_t)(byte&127u)<<shift;shift+=7;}while(byte&128u);
+   if(sp==64)return -1;
+   if(op==0x2d){if(index>=abc->int_count||index>=64)return -1;stack[sp++]=abc->integers[index];}
+   else{if(index>=abc->uint32_count||index>=64)return -1;stack[sp++]=abc->uints[index];}
+   break;}
+  case 0x62:if(pc>=m->code_length||sp==64)return -1;index=m->code[pc++];if(index>=32)return -1;stack[sp++]=locals[index];break;
+  case 0x63:if(pc>=m->code_length||!sp)return -1;index=m->code[pc++];if(index>=32)return -1;locals[index]=stack[--sp];break;
+  case 0xd0:case 0xd1:case 0xd2:case 0xd3:index=op-0xd0;if(sp==64)return -1;stack[sp++]=locals[index];break;
+  case 0xd4:case 0xd5:case 0xd6:case 0xd7:index=op-0xd4;if(!sp)return -1;locals[index]=stack[--sp];break;
+  case 0x70:case 0x73:case 0x74:case 0x75:case 0x76:
+   if(!sp)return -1;
+   if(op==0x73)stack[sp-1]=(int32_t)stack[sp-1];
+   else if(op==0x74)stack[sp-1]=(uint32_t)stack[sp-1];
+   else if(op==0x76)stack[sp-1]=stack[sp-1]!=0?1:0;
+   break;
+  case 0x80:if(pc>=m->code_length)return -1;while(pc<m->code_length){byte=m->code[pc++];if(!(byte&128u))break;}break;
+  case 0x90:if(!sp)return -1;stack[sp-1]=-stack[sp-1];break;
+  case 0x91:if(!sp)return -1;stack[sp-1]=0;break;
+  case 0x93:if(!sp)return -1;stack[sp-1]=!stack[sp-1];break;
+  case 0x95:if(sp<2)return -1;stack[sp-2]=((int32_t)stack[sp-2])&((int32_t)stack[sp-1]);--sp;break;
+  case 0x96:if(sp<2)return -1;stack[sp-2]=((int32_t)stack[sp-2])|((int32_t)stack[sp-1]);--sp;break;
+  case 0x97:if(!sp)return -1;stack[sp-1]=~(int32_t)stack[sp-1];break;
+  case 0xa0:case 0xa1:case 0xa2:case 0xa3:case 0xa4:
+  case 0xa5:case 0xa6:case 0xa7:case 0xa8:case 0xa9:case 0xaa:
+  case 0xab:case 0xac:case 0xad:case 0xae:case 0xaf:case 0xb0:
+   if(sp<2)return -1;b=stack[--sp];a=stack[--sp];
+   if(op==0xa0)stack[sp++]=a+b;
+   else if(op==0xa1)stack[sp++]=a-b;
+   else if(op==0xa2)stack[sp++]=a*b;
+   else if(op==0xa3)stack[sp++]=b==0?0:a/b;
+   else if(op==0xa4)stack[sp++]=b==0?0:(int32_t)a%(int32_t)b;
+   else if(op==0xa5)stack[sp++]=(int32_t)a<<((uint32_t)b&31u);
+   else if(op==0xa6)stack[sp++]=(int32_t)a>>((uint32_t)b&31u);
+   else if(op==0xa7)stack[sp++]=(uint32_t)a>>((uint32_t)b&31u);
+   else if(op==0xa8)stack[sp++]=(int32_t)a&(int32_t)b;
+   else if(op==0xa9)stack[sp++]=(int32_t)a|(int32_t)b;
+   else if(op==0xaa)stack[sp++]=(int32_t)a^(int32_t)b;
+   else if(op==0xab||op==0xac)stack[sp++]=a==b?1:0;
+   else if(op==0xad)stack[sp++]=a<b?1:0;
+   else if(op==0xae)stack[sp++]=a<=b?1:0;
+   else if(op==0xaf)stack[sp++]=a>b?1:0;
+   else stack[sp++]=a>=b?1:0;
+   break;
+  case 0x10:case 0x11:case 0x12:case 0x13:case 0x14:case 0x15:
+  case 0x16:case 0x17:case 0x18:case 0x19:case 0x1a:{
+   int offset,take=1;if(pc+3>m->code_length)return -1;offset=read_s24(m->code+pc);pc+=3;
+   if(op!=0x10){if(!sp)return -1;a=stack[--sp];
+    if(op==0x11)take=a!=0;else if(op==0x12)take=a==0;
+    else{if(!sp)return -1;b=stack[--sp];if(op==0x13)take=a==b;else if(op==0x14)take=a!=b;else if(op==0x15)take=a<b;else if(op==0x16)take=a<=b;else if(op==0x17)take=a>b;else if(op==0x18)take=a>=b;else if(op==0x19)take=a==b;else take=a!=b;}
+   }
+   if(take){long target=(long)pc+offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}break;}
+  case 0x1b:{int def,count,offset;if(pc+3>m->code_length||!sp)return -1;def=read_s24(m->code+pc);pc+=3;
+   count=(int)m->code[pc]|((int)m->code[pc+1]<<8)|((int)m->code[pc+2]<<16);pc+=3;
+   if(count<0||count>4096||pc+(size_t)(count+1)*3u>m->code_length)return -1;
+   index=(uint32_t)stack[--sp];offset=def;
+   for(int i=0;i<=count;i++){int v=read_s24(m->code+pc+i*3u);if(i==(int)index)offset=v;}
+   pc+=(size_t)(count+1)*3u;{long target=(long)(pc-((size_t)(count+1)*3u+3u))-offset;if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}break;}
+  case 0x47:*result=0;return 0;
+  case 0x48:if(!sp)return -1;*result=stack[--sp];return 0;
+  default:return -2;
+  }
+ }
+ return -1;
 }

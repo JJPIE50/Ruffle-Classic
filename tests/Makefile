@@ -3,8 +3,8 @@ CFLAGS ?= -std=c99 -O2 -Wall -Wextra -Werror -Wno-misleading-indentation
 COMMON := ../src/swf/swf.c ../src/swf/tags.c
 DECOMP := ../src/swf/decompress.c ../vendor/miniz/miniz_tinfl.c ../vendor/lzma/LzmaDec.c
 STUBS := stubs/eapp_draw.c
-PLAYER := ../src/player/player.c ../src/render/shape.c ../src/render/render.c ../src/swf/swf.c ../src/swf/tags.c ../src/avm1/avm1.c ../src/avm2/abc.c ../src/runtime/timeline.c ../src/audio/pcm.c ../src/text/font.c $(STUBS)
-all: test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font
+PLAYER := ../src/player/player.c ../src/render/shape.c ../src/render/bitmap.c ../src/render/render.c ../src/swf/swf.c ../src/swf/tags.c ../src/avm1/avm1.c ../src/avm2/abc.c ../src/runtime/timeline.c ../src/audio/pcm.c ../src/text/font.c ../vendor/miniz/miniz_tinfl.c $(STUBS)
+all: test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap
 test_swf: test_swf.c $(COMMON)
 	$(CC) $(CFLAGS) -o $@ $^
 test_decompress: test_decompress.c $(COMMON) $(DECOMP)
@@ -19,6 +19,8 @@ test_pcm: test_pcm.c ../src/audio/pcm.c
 	$(CC) $(CFLAGS) -o $@ $^
 test_font: test_font.c ../src/text/font.c ../src/render/render.c $(STUBS)
 	$(CC) $(CFLAGS) -Istubs -o $@ $^
+test_bitmap: test_bitmap.c ../src/render/bitmap.c ../src/render/render.c ../vendor/miniz/miniz_tinfl.c $(STUBS)
+	$(CC) $(CFLAGS) -Istubs -o $@ $^
 check: all
 	./test_swf
 	./test_decompress
@@ -27,6 +29,7 @@ check: all
 	./test_player
 	./test_pcm
 	./test_font
+	./test_bitmap
 clean:
-	rm -f test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font
+	rm -f test_swf test_decompress test_avm1 test_abc test_player test_pcm test_font test_bitmap
 .PHONY: all check clean

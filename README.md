@@ -2,7 +2,7 @@
 
 A native C Flash-runtime project for RevisionOS on iPod Classic 6G/6.5G. This is a native implementation effort: it does not embed the Rust Ruffle player and it is not affiliated with Ruffle or Adobe.
 
-**Honest status:** this update adds a much wider runtime foundation, but it is not yet a complete Ruffle-equivalent player and does not claim Candy Crush compatibility. AVM1 has an initial bytecode subset; AVM2 has an ABC structural parser and a deliberately small numeric bytecode interpreter. The renderer currently provides transformed software primitives, not complete SWF shape/display-list rendering.
+**Honest status:** this update adds a much wider runtime foundation, but it is not yet a complete Ruffle-equivalent player and does not claim Candy Crush compatibility. AVM1 has an initial bytecode subset; AVM2 has an ABC structural parser and a deliberately small numeric bytecode interpreter. The renderer and player now include initial nested-sprite frame replay, lossless SWF bitmap decoding, and a partial vector/text path; this is still not a complete SWF display-list or ActionScript implementation.
 
 ## Target
 
@@ -28,23 +28,23 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 
 - **FWS/CWS/ZWS ingestion:** FWS validation, zlib/DEFLATE decoding for CWS with Adler-32 verification, and LZMA decoding for ZWS. Expansion is caller-buffered and has compressed-size/dictionary limits.
 - **SWF parsing:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
-- **AVM1 seed interpreter:** ActionPush, constant pools, stack arithmetic/logic, variables, string concatenation and basic timeline control actions. This is only a subset of ActionScript 1/2.
-- **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores method bytecode. A small numeric interpreter supports selected push, arithmetic, branch and return instructions, not the AVM2 object/scope runtime.
-- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, PlaceObject/PlaceObject2 and RemoveObject/RemoveObject2 depth updates.
+- **AVM1 partial interpreter:** ActionPush, constant pools, arithmetic/logic, variables, string operations, stack helpers, conditional/unconditional branches, frame waits and timeline controls. Objects, functions, prototype chains, clip events and built-ins remain absent.
+- **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores bytecode. The numeric interpreter adds locals, integer/uint pushes, conversions, arithmetic, bitwise operations and branches. It is not an AVM2 object/scope/class runtime.
+- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, lossless DefineBitsLossless/2 RGB/ARGB bitmap decoding and alpha blending, PlaceObject/PlaceObject2/RemoveObject/RemoveObject2, and recursive nested DefineSprite frame replay.
 - **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
 - **Audio seed:** decodes and plays DefineSound uncompressed PCM (format 3) from StartSound, including unsigned 8-bit conversion and 5512 Hz to 11025 Hz resampling. MP3, ADPCM, streaming audio and full SoundInfo looping/pan/volume semantics are not implemented.
 - **Text/font fallback:** DefineFont2/3 glyph code-table mapping and DefineText/DefineText2 record parsing rendered through the SDK's built-in 5x7 font. Embedded glyph outlines, kerning, advanced layout and non-ASCII glyph rasterization are still unsupported.
-- **Host tests:** FWS parsing, CWS and ZWS decompression fixtures, AVM1 arithmetic, and ABC structure parsing.
+- **Host tests:** FWS parsing, CWS/ZWS decompression, AVM1 arithmetic/branching, ABC/AVM2 numeric methods, sprite timelines, PCM playback, fonts and lossless bitmaps.
 
 ## Not yet complete
 
 - SWF shape-style and edge-record decoding, gradients, bitmap fills, morph shapes, masks, filters and full display-list semantics
-- sprites, buttons, clip events, mouse hit testing, PlaceObject3, masks, morphs and complete frame-script/timeline semantics
+- full button visuals/actions and pointer hit testing, clip events, PlaceObject3, masks, morphs, filters, nested-sprite event semantics and complete frame-script/timeline semantics
 - full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
 - full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
 - embedded font glyph-outline rasterization, full DefineText layout, kerning, font metrics, CFF fonts and non-ASCII text rendering
-- JPEG/PNG/lossless bitmap decoding
-- ADPCM, MP3 and streaming audio, plus audio synchronization
+- JPEG/PNG image decoding (lossless RGB/ARGB bitmaps are implemented)
+- ADPCM, MP3 and streaming audio, plus full audio synchronization/looping/volume semantics
 - video codecs, filters, blend modes, accessibility and networking APIs
 - performance tuning and real hardware testing
 
