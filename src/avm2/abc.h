@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#ifndef RUFFLE_ABC_H
+#define RUFFLE_ABC_H
+#include <stddef.h>
+#include <stdint.h>
+#define RUFFLE_ABC_MAX_METHODS 64
+struct ruffle_abc_method { const uint8_t *code; uint32_t code_length; uint32_t max_stack, local_count; };
+struct ruffle_abc_info {
+ uint16_t minor_version, major_version;
+ uint32_t int_count, uint32_count, double_count, string_count, method_count, class_count, script_count;
+ int32_t integers[64];
+ struct ruffle_abc_method methods[RUFFLE_ABC_MAX_METHODS];
+ uint32_t body_count;
+};
+int ruffle_abc_parse(const uint8_t *data,size_t size,struct ruffle_abc_info *out);
+int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result);
+#endif

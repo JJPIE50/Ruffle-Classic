@@ -1,11 +1,11 @@
-name: Native core tests
+name: Native runtime tests
 on:
   push:
   pull_request:
 jobs:
-  swf-core:
+  runtime:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and test SWF parser
+      - name: Build and run native runtime tests
         run: make -C tests check

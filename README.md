@@ -1,20 +1,20 @@
 # Ruffle Classic
 
-A native C Flash-player research port for RevisionOS on iPod Classic 6G/6.5G. This is a clean-room native runtime project; it does not embed Ruffle's Rust code.
+A native C Flash-runtime project for RevisionOS on iPod Classic 6G/6.5G. This is a native implementation effort: it does not embed the Rust Ruffle player and it is not affiliated with Ruffle or Adobe.
 
-**Status: early runtime foundation, not yet a playable general-purpose Flash player.** The current code validates FWS headers, parses the movie frame header and bounded SWF tag records, and inventories common tag families. It does not yet decompress CWS/ZWS, render shapes, execute ActionScript, or decode media.
+**Honest status:** this update adds a much wider runtime foundation, but it is not yet a complete Ruffle-equivalent player and does not claim Candy Crush compatibility. AVM1 has an initial bytecode subset; AVM2 has an ABC structural parser and a deliberately small numeric bytecode interpreter. The renderer currently provides transformed software primitives, not complete SWF shape/display-list rendering.
 
 ## Target
 
-- iPod Classic 6G / 6.5G running RevisionOS eApp runtime
-- ARM926EJ-S, freestanding C, no Rust dependency
-- Small bounded parsers suitable for constrained memory
-- SWF parsing kept separate from the eApp UI
-- No copyrighted SWF assets included
+- iPod Classic 6G / 6.5G with RevisionOS eApp runtime
+- ARM926EJ-S, freestanding C
+- Click Wheel controls
+- 8 MiB eApp heap configured in the package build
+- Bounded SWF input (the first player shell currently accepts files up to 4 MiB)
 
 ## Build
 
-Linux or WSL with GNU make, Git, Python 3, and the Rockbox ARM GCC 9.5.0 toolchain (arm-elf-eabi-):
+Use Linux or WSL with GNU make, Git, Python 3, and the Rockbox ARM GCC 9.5.0 toolchain (arm-elf-eabi-):
 
     ./build.sh
 
@@ -22,39 +22,47 @@ The script bootstraps the eApp SDK from https://github.com/aurelian-th/ipod-thin
 
     SDK=/path/to/ipod-things/source/games/eapp-sdk ./build.sh
 
-The package is generated in build/ruffleclassic/. Install the package folder under /Revision/Games/ruffleclassic/ with Homebrew enabled.
+The package is created in build/ruffleclassic/. Install it under /Revision/Games/ruffleclassic/ with Homebrew enabled. Add your own legally obtained SWF as game.swf to the app package to test the player shell.
 
-## Host tests
+## New runtime code in this update
+
+- **FWS/CWS/ZWS ingestion:** FWS validation, zlib/DEFLATE decoding for CWS with Adler-32 verification, and LZMA decoding for ZWS. Expansion is caller-buffered and has compressed-size/dictionary limits.
+- **SWF parsing:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
+- **AVM1 seed interpreter:** ActionPush, constant pools, stack arithmetic/logic, variables, string concatenation and basic timeline control actions. This is only a subset of ActionScript 1/2.
+- **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores method bytecode. A small numeric interpreter supports selected push, arithmetic, branch and return instructions, not the AVM2 object/scope runtime.
+- **Rendering primitives:** 16.16 transform helpers, software polyline drawing and convex-polygon fan fill using the eApp framebuffer.
+- **Timeline clock:** 8.8 frame-rate accumulator, play/pause and frame stepping.
+- **Audio seed:** decodes SWF DefineSound uncompressed PCM (format 3), including unsigned 8-bit conversion. MP3, ADPCM, streaming audio, resampling and SoundInfo playback are not implemented.
+- **Text helper:** UTF-8-safe fallback into the SDK 5x7 text rasterizer. This is not embedded SWF font or text-field support.
+- **Host tests:** FWS parsing, CWS and ZWS decompression fixtures, AVM1 arithmetic, and ABC structure parsing.
+
+## Not yet complete
+
+- SWF shape-style and edge-record decoding, gradients, bitmap fills, morph shapes, masks, filters and full display-list semantics
+- timeline tag execution, sprites, buttons, clip events, mouse hit testing and proper frame scripts
+- full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
+- full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
+- embedded DefineFont/DefineFont2/DefineFont3 glyph parsing and text-field semantics
+- JPEG/PNG/lossless bitmap decoding
+- ADPCM, MP3 and streaming audio, plus audio synchronization
+- video codecs, filters, blend modes, accessibility and networking APIs
+- performance tuning and real hardware testing
+
+Those parts are tightly coupled: a game cannot run merely because its SWF decompresses or its ABC file parses. Candy Crush Flash-era releases may use many of these systems. A legal game SWF and actual iPod testing are required before compatibility can be claimed.
+
+## Tests
 
     make -C tests check
 
-## Implemented
+GitHub Actions runs the same portable host tests on pushes and pull requests.
 
-- [x] Native eApp shell and Click Wheel input
-- [x] FWS/CWS/ZWS signature recognition and declared-length checks
-- [x] FWS RECT, stage bounds, frame rate and frame count parsing
-- [x] Bounded SWF tag-record traversal and End-tag validation
-- [x] Inventory counters for common shape, bitmap, text, action, sound and sprite tags
-- [x] Host-side parser test and GitHub Actions workflow
+## Third-party code
 
-## Not implemented yet
+- Mark Adler's puff DEFLATE decoder: zlib license, notice retained in vendor/zlib/puff.h.
+- Igor Pavlov's LZMA SDK decoder: public domain, upstream notice retained in vendor/lzma/LICENSE.md.
 
-- [ ] CWS zlib and ZWS LZMA decompression
-- [ ] Shape records, fills, strokes, gradients, morphs and display list
-- [ ] Bitmap decoding and text/font rendering
-- [ ] Timeline, clips, buttons, masks and filters
-- [ ] AVM1 ActionScript 1/2 virtual machine
-- [ ] AVM2 ActionScript 3 / ABC virtual machine
-- [ ] MP3/ADPCM/Speex audio and video codecs
-- [ ] Input mapping, focus, timers and browser APIs
-- [ ] Candy Crush SWF compatibility testing on hardware
-
-A tag inventory is not equivalent to rendering or playback. Candy Crush-era Flash games depend on ActionScript, vector display lists, text, sound, timers and event semantics. Those runtime systems must be implemented and tested before such a game can run.
-
-## Flash game files
-
-Place a legally obtained SWF in the package's FILES list in the Makefile and configure its relative path in RUFFLE_DEFAULT_SWF in main.c. Do not commit commercial game files unless you have permission to redistribute them.
+See THIRD_PARTY_NOTICES.md.
 
 ## License
 
-Project code: GPL-3.0-only. See LICENSE. Ruffle is a separate upstream project; this repository is not affiliated with Ruffle or Adobe.
+Project code: GPL-3.0-only. Third-party source remains under its original license.
