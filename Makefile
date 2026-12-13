@@ -6,11 +6,12 @@ KIND ?= game
 SOURCES := main.c \
     src/swf/swf.c src/swf/tags.c src/swf/decompress.c \
     src/avm1/avm1.c src/avm2/abc.c \
-    src/render/render.c src/runtime/timeline.c \
+    src/render/render.c src/render/shape.c src/player/player.c src/runtime/timeline.c \
     src/audio/pcm.c src/text/text.c \
     vendor/miniz/miniz_tinfl.c vendor/lzma/LzmaDec.c
 ICON := icon.png
 HEAP_KIB := 8192
 SDK ?= .deps/ipod-things/source/games/eapp-sdk
 CROSS_COMPILE ?= arm-elf-eabi-
+EXTRA_CFLAGS += -Wno-misleading-indentation
 include $(SDK)/eapp.mk

@@ -30,8 +30,8 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 - **SWF parsing:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
 - **AVM1 seed interpreter:** ActionPush, constant pools, stack arithmetic/logic, variables, string concatenation and basic timeline control actions. This is only a subset of ActionScript 1/2.
 - **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores method bytecode. A small numeric interpreter supports selected push, arithmetic, branch and return instructions, not the AVM2 object/scope runtime.
-- **Rendering primitives:** 16.16 transform helpers, software polyline drawing and convex-polygon fan fill using the eApp framebuffer.
-- **Timeline clock:** 8.8 frame-rate accumulator, play/pause and frame stepping.
+- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, PlaceObject/PlaceObject2 and RemoveObject/RemoveObject2 depth updates.
+- **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
 - **Audio seed:** decodes SWF DefineSound uncompressed PCM (format 3), including unsigned 8-bit conversion. MP3, ADPCM, streaming audio, resampling and SoundInfo playback are not implemented.
 - **Text helper:** UTF-8-safe fallback into the SDK 5x7 text rasterizer. This is not embedded SWF font or text-field support.
 - **Host tests:** FWS parsing, CWS and ZWS decompression fixtures, AVM1 arithmetic, and ABC structure parsing.
@@ -39,7 +39,7 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 ## Not yet complete
 
 - SWF shape-style and edge-record decoding, gradients, bitmap fills, morph shapes, masks, filters and full display-list semantics
-- timeline tag execution, sprites, buttons, clip events, mouse hit testing and proper frame scripts
+- sprites, buttons, clip events, mouse hit testing, PlaceObject3, masks, morphs and complete frame-script/timeline semantics
 - full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
 - full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
 - embedded DefineFont/DefineFont2/DefineFont3 glyph parsing and text-field semantics
