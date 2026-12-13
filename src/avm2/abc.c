@@ -114,8 +114,16 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
 
     if (read_u30(&r, &count)) return -1;
     out->string_count = count;
-    for (i = 1; i < count; ++i)
-        if (read_u30(&r, &x) || skip_bytes(&r, x)) return -1;
+    for (i = 1; i < count; ++i) {
+        size_t keep;
+        if (read_u30(&r, &x) || x > r.n - r.at) return -1;
+        keep = x < RUFFLE_ABC_STRING_BYTES - 1u ? x : RUFFLE_ABC_STRING_BYTES - 1u;
+        if (i < RUFFLE_ABC_MAX_STRINGS && keep)
+            memcpy(out->strings[i], r.p + r.at, keep);
+        if (i < RUFFLE_ABC_MAX_STRINGS)
+            out->strings[i][keep] = 0;
+        if (skip_bytes(&r, x)) return -1;
+    }
 
     if (read_u30(&r, &count)) return -1;
     for (i = 1; i < count; ++i)

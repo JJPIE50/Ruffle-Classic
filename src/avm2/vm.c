@@ -1,0 +1,281 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "abc.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define VM_STACK 96u
+#define VM_LOCALS 48u
+#define VM_BUDGET 50000u
+enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING };
+typedef struct ruffle_avm2_value avm2_value;
+
+static avm2_value vtype(uint8_t t) { avm2_value v; v.type=t; v.number=0; v.string=0; return v; }
+static avm2_value vnum(double n) { avm2_value v=vtype(V_NUMBER); v.number=n; return v; }
+static avm2_value vbool(int b) { avm2_value v=vtype(V_BOOLEAN); v.number=b?1:0; return v; }
+static int truth(avm2_value v) {
+    if (v.type==V_UNDEFINED || v.type==V_NULL) return 0;
+    if (v.type==V_STRING) return v.string && v.string[0] != 0;
+    if (v.type==V_NUMBER) return v.number != 0 && !isnan(v.number);
+    return v.number != 0;
+}
+static double to_number(avm2_value v) {
+    if (v.type==V_NUMBER || v.type==V_BOOLEAN) return v.number;
+    if (v.type==V_NULL) return 0;
+    if (v.type==V_UNDEFINED) return NAN;
+    if (v.type==V_STRING) {
+        char *end=0;
+        double n;
+        if (!v.string) return 0;
+        while (*v.string==' ' || *v.string=='\t' || *v.string=='\n' || *v.string=='\r') v.string++;
+        if (!*v.string) return 0;
+        n=strtod(v.string,&end);
+        while (end && (*end==' ' || *end=='\t' || *end=='\n' || *end=='\r')) end++;
+        return end && end!=v.string && !*end ? n : NAN;
+    }
+    return NAN;
+}
+static const char *save_string(struct ruffle_avm2_result *out,const char *s,size_t n) {
+    char *p;
+    if (n+1u>sizeof(out->arena)-out->arena_used) return "";
+    p=out->arena+out->arena_used;
+    if (n) memcpy(p,s,n);
+    p[n]=0;
+    out->arena_used=(uint16_t)(out->arena_used+n+1u);
+    return p;
+}
+static const char *to_string(struct ruffle_avm2_result *out,avm2_value v) {
+    char tmp[48];
+    int n;
+    if (v.type==V_STRING) return v.string?v.string:"";
+    if (v.type==V_UNDEFINED) return "undefined";
+    if (v.type==V_NULL) return "null";
+    if (v.type==V_BOOLEAN) return truth(v)?"true":"false";
+    if (isnan(v.number)) return "NaN";
+    if (isinf(v.number)) return v.number<0?"-Infinity":"Infinity";
+    n=snprintf(tmp,sizeof(tmp),"%.15g",v.number);
+    if (n<0) return "";
+    return save_string(out,tmp,(size_t)n);
+}
+static int equal(avm2_value a,avm2_value b,int strict) {
+    if (strict && a.type!=b.type) return 0;
+    if (a.type==V_STRING && b.type==V_STRING)
+        return strcmp(a.string?a.string:"",b.string?b.string:"")==0;
+    if ((a.type==V_NULL || a.type==V_UNDEFINED) &&
+        (b.type==V_NULL || b.type==V_UNDEFINED)) return 1;
+    if (a.type==V_BOOLEAN || b.type==V_BOOLEAN || a.type==V_NUMBER || b.type==V_NUMBER)
+        return to_number(a)==to_number(b);
+    return a.type==b.type;
+}
+static int read_u30(const struct ruffle_abc_method *m,size_t *pc,uint32_t *out) {
+    uint32_t v=0; unsigned shift=0; uint8_t b;
+    do {
+        if (*pc>=m->code_length || shift>28) return -1;
+        b=m->code[(*pc)++];
+        v|=(uint32_t)(b&0x7fu)<<shift;
+        shift+=7;
+    } while (b&0x80u);
+    *out=v;
+    return 0;
+}
+static int32_t read_s24(const uint8_t *p) {
+    int32_t v=(int32_t)((uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16));
+    if (v&0x800000) v|=(int32_t)0xff000000;
+    return v;
+}
+static int push(avm2_value *s,unsigned *sp,avm2_value v) {
+    if (*sp>=VM_STACK) return -1;
+    s[(*sp)++]=v;
+    return 0;
+}
+static int compare(avm2_value a,avm2_value b,unsigned op) {
+    double x,y;
+    if (a.type==V_STRING && b.type==V_STRING) {
+        int c=strcmp(a.string?a.string:"",b.string?b.string:"");
+        if (op==0x15 || op==0x17) return c<0;
+        if (op==0x16 || op==0x18) return c<=0;
+        if (op==0x19) return c>0;
+        return c>=0;
+    }
+    x=to_number(a); y=to_number(b);
+    if (isnan(x)||isnan(y)) return 0;
+    if (op==0x15 || op==0x17) return x<y;
+    if (op==0x16 || op==0x18) return x<=y;
+    if (op==0x19) return x>y;
+    return x>=y;
+}
+
+int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
+                        struct ruffle_avm2_result *out) {
+    const struct ruffle_abc_method *m;
+    avm2_value stack[VM_STACK],locals[VM_LOCALS];
+    unsigned sp=0,steps=0;
+    size_t pc=0;
+    if (!abc || !out || method>=RUFFLE_ABC_MAX_METHODS) return -1;
+    memset(out,0,sizeof(*out));
+    m=&abc->methods[method];
+    if (!m->code || m->local_count>VM_LOCALS) return -1;
+    for (unsigned i=0;i<VM_LOCALS;i++) locals[i]=vtype(V_UNDEFINED);
+    while (pc<m->code_length && steps++<VM_BUDGET) {
+        size_t opcode_pc=pc;
+        uint8_t op=m->code[pc++];
+        uint32_t index;
+        avm2_value a,b,v;
+        switch (op) {
+        case 0x20: if (push(stack,&sp,vtype(V_NULL))) return -1; break;
+        case 0x21: if (push(stack,&sp,vtype(V_UNDEFINED))) return -1; break;
+        case 0x24:
+            if (pc>=m->code_length) return -1;
+            if (push(stack,&sp,vnum((int8_t)m->code[pc++]))) return -1;
+            break;
+        case 0x25:
+            if (read_u30(m,&pc,&index) || push(stack,&sp,vnum((int32_t)index))) return -1;
+            break;
+        case 0x26: if (push(stack,&sp,vbool(1))) return -1; break;
+        case 0x27: if (push(stack,&sp,vbool(0))) return -1; break;
+        case 0x28: if (push(stack,&sp,vnum(NAN))) return -1; break;
+        case 0x29: if (!sp) return -1; --sp; break;
+        case 0x2a: if (!sp || push(stack,&sp,stack[sp-1])) return -1; break;
+        case 0x2b:
+            if (sp<2) return -1;
+            v=stack[sp-1]; stack[sp-1]=stack[sp-2]; stack[sp-2]=v;
+            break;
+        case 0x2c:
+            if (read_u30(m,&pc,&index) || index>=abc->string_count || index>=RUFFLE_ABC_MAX_STRINGS) return -1;
+            v=vtype(V_STRING); v.string=abc->strings[index];
+            if (push(stack,&sp,v)) return -1;
+            break;
+        case 0x2d: case 0x2e: case 0x2f:
+            if (read_u30(m,&pc,&index) || index>=64) return -1;
+            if (op==0x2d) { if(index>=abc->int_count)return -1; v=vnum(abc->integers[index]); }
+            else if(op==0x2e) { if(index>=abc->uint32_count)return -1; v=vnum(abc->uints[index]); }
+            else { if(index>=abc->double_count)return -1; v=vnum(abc->doubles[index]); }
+            if (push(stack,&sp,v)) return -1;
+            break;
+        case 0x62:
+            if (read_u30(m,&pc,&index) || index>=m->local_count || index>=VM_LOCALS ||
+                push(stack,&sp,locals[index])) return -1;
+            break;
+        case 0x63:
+            if (read_u30(m,&pc,&index) || index>=m->local_count || index>=VM_LOCALS || !sp) return -1;
+            locals[index]=stack[--sp];
+            break;
+        case 0xd0: case 0xd1: case 0xd2: case 0xd3:
+            index=(uint32_t)(op-0xd0);
+            if (index>=m->local_count || push(stack,&sp,locals[index])) return -1;
+            break;
+        case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+            index=(uint32_t)(op-0xd4);
+            if (index>=m->local_count || !sp) return -1;
+            locals[index]=stack[--sp];
+            break;
+        case 0x70:
+            if (!sp) return -1;
+            v=stack[sp-1]; stack[sp-1]=vtype(V_STRING);
+            stack[sp-1].string=to_string(out,v);
+            break;
+        case 0x73: case 0x74: case 0x75: case 0x76: case 0x77:
+            if (!sp) return -1;
+            if (op==0x73) stack[sp-1]=vnum((int32_t)to_number(stack[sp-1]));
+            else if (op==0x74) stack[sp-1]=vnum((uint32_t)to_number(stack[sp-1]));
+            else if (op==0x75) stack[sp-1]=vnum(to_number(stack[sp-1]));
+            else if (op==0x76) stack[sp-1]=vbool(truth(stack[sp-1]));
+            else if (stack[sp-1].type==V_NULL || stack[sp-1].type==V_UNDEFINED) stack[sp-1]=vtype(V_NULL);
+            break;
+        case 0x80: case 0x82: case 0x85:
+            if (read_u30(m,&pc,&index) || !sp) return -1;
+            if (op==0x85) { stack[sp-1].type=V_STRING; stack[sp-1].string=to_string(out,stack[sp-1]); }
+            break;
+        case 0x81: /* kill local */
+            if (read_u30(m,&pc,&index) || index>=m->local_count || index>=VM_LOCALS) return -1;
+            locals[index]=vtype(V_UNDEFINED);
+            break;
+        case 0x90: if(!sp)return -1; stack[sp-1]=vnum(-to_number(stack[sp-1])); break;
+        case 0x91: if(!sp)return -1; stack[sp-1]=vnum(to_number(stack[sp-1])+1.0); break;
+        case 0x92:
+            if(read_u30(m,&pc,&index)||index>=m->local_count||index>=VM_LOCALS)return -1;
+            locals[index]=vnum(to_number(locals[index])+1.0); break;
+        case 0x93: if(!sp)return -1; stack[sp-1]=vnum(to_number(stack[sp-1])-1.0); break;
+        case 0x94:
+            if(read_u30(m,&pc,&index)||index>=m->local_count||index>=VM_LOCALS)return -1;
+            locals[index]=vnum(to_number(locals[index])-1.0); break;
+        case 0x95:
+            if(!sp)return -1;
+            if(stack[sp-1].type==V_STRING) v=vtype(V_STRING);
+            else if(stack[sp-1].type==V_NUMBER) { v=vtype(V_STRING); v.string="number"; }
+            else if(stack[sp-1].type==V_BOOLEAN) { v=vtype(V_STRING); v.string="boolean"; }
+            else if(stack[sp-1].type==V_NULL) { v=vtype(V_STRING); v.string="object"; }
+            else if(stack[sp-1].type==V_UNDEFINED) { v=vtype(V_STRING); v.string="undefined"; }
+            else { v=vtype(V_STRING); v.string="object"; }
+            if(stack[sp-1].type==V_STRING) v.string="string";
+            stack[sp-1]=v; break;
+        case 0x96: if(!sp)return -1; stack[sp-1]=vbool(!truth(stack[sp-1])); break;
+        case 0x97: if(!sp)return -1; stack[sp-1]=vnum(~(int32_t)to_number(stack[sp-1])); break;
+        case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4:
+        case 0xa5: case 0xa6: case 0xa7: case 0xa8: case 0xa9: case 0xaa:
+        case 0xab: case 0xac: case 0xad: case 0xae: case 0xaf: case 0xb0:
+            if(sp<2)return -1;
+            b=stack[--sp]; a=stack[--sp];
+            if(op==0xa0 && (a.type==V_STRING || b.type==V_STRING)) {
+                const char *sa=to_string(out,a),*sb=to_string(out,b);
+                size_t na=strlen(sa),nb=strlen(sb);
+                char tmp[512];
+                if(na+nb>=sizeof(tmp))return -1;
+                memcpy(tmp,sa,na);memcpy(tmp+na,sb,nb);
+                v=vtype(V_STRING);v.string=save_string(out,tmp,na+nb);
+            } else if(op==0xa0)v=vnum(to_number(a)+to_number(b));
+            else if(op==0xa1)v=vnum(to_number(a)-to_number(b));
+            else if(op==0xa2)v=vnum(to_number(a)*to_number(b));
+            else if(op==0xa3)v=vnum(to_number(b)==0?NAN:to_number(a)/to_number(b));
+            else if(op==0xa4)v=vnum(to_number(b)==0?NAN:fmod(to_number(a),to_number(b)));
+            else if(op==0xa5)v=vnum((int32_t)to_number(a)<<((uint32_t)to_number(b)&31u));
+            else if(op==0xa6)v=vnum((int32_t)to_number(a)>>((uint32_t)to_number(b)&31u));
+            else if(op==0xa7)v=vnum((uint32_t)to_number(a)>>((uint32_t)to_number(b)&31u));
+            else if(op==0xa8)v=vnum((int32_t)to_number(a)&(int32_t)to_number(b));
+            else if(op==0xa9)v=vnum((int32_t)to_number(a)|(int32_t)to_number(b));
+            else if(op==0xaa)v=vnum((int32_t)to_number(a)^(int32_t)to_number(b));
+            else if(op==0xab)v=vbool(equal(a,b,0));
+            else if(op==0xac)v=vbool(equal(a,b,1));
+            else v=vbool(compare(a,b,op));
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x10: case 0x11: case 0x12: case 0x13: case 0x14:
+        case 0x15: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1a: {
+            int take=1; int32_t off; long target;
+            if(pc+3>m->code_length)return -1;
+            off=read_s24(m->code+pc);pc+=3;
+            if(op!=0x10) {
+                if(!sp)return -1; a=stack[--sp];
+                if(op==0x11)take=truth(a);
+                else if(op==0x12)take=!truth(a);
+                else {
+                    if(!sp)return -1;b=stack[--sp];
+                    if(op==0x13)take=equal(a,b,0);
+                    else if(op==0x14)take=!equal(a,b,0);
+                    else if(op==0x19)take=equal(a,b,1);
+                    else if(op==0x1a)take=!equal(a,b,1);
+                    else take=compare(a,b,op);
+                }
+            }
+            target=(long)pc+off;
+            if(take){if(target<0||(size_t)target>m->code_length)return -1;pc=(size_t)target;}
+            break;
+        }
+        case 0x1b: {
+            int32_t def; uint32_t count; long target;
+            if(pc+3>m->code_length || !sp)return -1;
+            def=read_s24(m->code+pc);pc+=3;
+            if(read_u30(m,&pc,&count)||count>4095u||pc+(size_t)(count+1u)*3u>m->code_length)return -1;
+            index=(uint32_t)to_number(stack[--sp]);target=(long)opcode_pc+def;
+            for(uint32_t i=0;i<=count;i++)if(i==index)target=(long)opcode_pc+read_s24(m->code+pc+i*3u);
+            if(target<0||(size_t)target>m->code_length)return -1;
+            pc=(size_t)target;break;
+        }
+        case 0x47: out->value=vtype(V_UNDEFINED); return 0;
+        case 0x48: if(!sp)return -1;out->value=stack[--sp];return 0;
+        default: return -2; /* Object model, multinames, calls and host APIs are not yet implemented. */
+        }
+    }
+    return steps>=VM_BUDGET?-3:-1;
+}

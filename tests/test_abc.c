@@ -31,5 +31,19 @@ int main(void)
   info.double_count=2;info.doubles[1]=3.25;info.methods[1].code=dbl;info.methods[1].code_length=sizeof dbl;info.methods[1].local_count=1;
   assert(ruffle_avm2_execute_numeric(&info,1,&result)==0&&result==3.25);
  }
- puts("ABC parser and AVM2 numeric opcode tests passed");return 0;
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t concat[]={0x2c,0x01,0x2c,0x01,0xa0,0x48};
+  info.string_count=2;strcpy(info.strings[1],"flash");
+  info.methods[1].code=concat;info.methods[1].code_length=sizeof concat;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==4&&strcmp(value.value.string,"flashflash")==0);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t truth_branch[]={0x26,0x11,0x03,0x00,0x00,0x24,9,0x48,0x24,4,0x48};
+  info.methods[1].code=truth_branch;info.methods[1].code_length=sizeof truth_branch;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0&&value.value.number==4);
+ }
+ puts("ABC parser and AVM2 numeric/value opcode tests passed");return 0;
 }
