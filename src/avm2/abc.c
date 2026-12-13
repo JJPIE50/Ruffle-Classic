@@ -171,6 +171,7 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
     for (i = 0; i < out->method_count; ++i) {
         uint32_t param_count, return_type, name;
         if (read_u30(&r, &param_count) || read_u30(&r, &return_type)) return -1;
+        if (i < RUFFLE_ABC_MAX_METHODS) out->method_param_count[i] = (uint16_t)(param_count > 65535u ? 65535u : param_count);
         for (j = 0; j < param_count; ++j) if (read_u30(&r, &x)) return -1;
         if (read_u30(&r, &name) || read8(&r, &flags)) return -1;
         if (flags & 0x08u) {

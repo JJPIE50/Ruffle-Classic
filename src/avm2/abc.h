@@ -33,6 +33,7 @@ struct ruffle_abc_info {
  double doubles[64];
  char strings[RUFFLE_ABC_MAX_STRINGS][RUFFLE_ABC_STRING_BYTES];
  uint32_t multiname_string[64];
+ uint16_t method_param_count[RUFFLE_ABC_MAX_METHODS];
  struct ruffle_abc_method methods[RUFFLE_ABC_MAX_METHODS];
  uint32_t body_count;
 };
