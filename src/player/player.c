@@ -2,6 +2,7 @@
 #include "player.h"
 #include "../render/shape.h"
 #include "../audio/pcm.h"
+#include "../text/font.h"
 #include <string.h>
 
 struct bit_reader { const uint8_t *p; size_t n, bit; };
@@ -35,6 +36,11 @@ static int tag_record(const uint8_t*d,size_t n,size_t*pos,uint16_t*code,const ui
  h=(uint16_t)(d[*pos]|((uint16_t)d[*pos+1]<<8));*pos+=2;*code=h>>6;l=h&63u;
  if(l==63u){if(*pos+4>n)return -1;l=le32p(d+*pos);*pos+=4;}
  if(l>n-*pos)return -1;*payload=d+*pos;*len=l;*pos+=l;return 0;
+}
+static int store_text(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
+ if(n<2||p->text_count>=RUFFLE_PLAYER_MAX_TEXTS)return -1;
+ struct ruffle_text_ref*t=&p->texts[p->text_count++];
+ t->id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));t->tag_code=code;t->data=b;t->size=n;return 0;
 }
 static int store_sound(struct ruffle_player*p,const uint8_t*b,size_t n){
  uint16_t id;uint8_t flags;size_t cap,bytes=0;uint32_t rate=0,channels=0,bits=0;uint8_t*pcm;struct eapp_sound*sound;
@@ -116,6 +122,8 @@ static int make_frame_ranges(struct ruffle_player*p){
  while(pos<p->size){size_t record_start;if(tag_record(p->data,p->size,&pos,&code,&b,&len,&record_start))return -1;
   if(code==2||code==22||code==32||code==83){if(store_shape(p,code,b,len))p->unsupported_tags++;}
   else if(code==14){if(store_sound(p,b,len))p->unsupported_tags++;}
+  else if(code==10||code==13||code==48||code==62||code==75){if(ruffle_font_parse_tag(&p->fonts,code,b,len))p->unsupported_tags++;}
+  else if(code==11||code==33){if(store_text(p,code,b,len))p->unsupported_tags++;}
   else if(code==82&&len>5){size_t name=4;while(name<len&&b[name])name++;if(name+1<len){if(ruffle_abc_parse(b+name+1,len-name-1,&p->abc)==0)p->has_abc=1;}}
   else if(code==1){if(frame<p->frame_count){p->frames[frame].start=start;p->frames[frame].end=record_start;frame++;}start=pos;if(frame>=p->frame_count)break;}
   else if(code==0)break;
@@ -175,8 +183,12 @@ void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*f
  }
  for(unsigned i=0;i<p->object_count;i++){
   struct ruffle_matrix final;compose(&stage,&p->objects[i].matrix,&final);
+  int found=0;
   for(unsigned s=0;s<p->shape_count;s++)if(p->shapes[s].id==p->objects[i].id){
-   (void)ruffle_shape_render_tag(p->shapes[s].data,p->shapes[s].size,p->shapes[s].tag_code,fb,&final);break;
+   (void)ruffle_shape_render_tag(p->shapes[s].data,p->shapes[s].size,p->shapes[s].tag_code,fb,&final);found=1;break;
+  }
+  if(!found)for(unsigned t=0;t<p->text_count;t++)if(p->texts[t].id==p->objects[i].id){
+   (void)ruffle_text_render_tag(p->texts[t].data,p->texts[t].size,p->texts[t].tag_code,&p->fonts,fb,&final);break;
   }
  }
 }

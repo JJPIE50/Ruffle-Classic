@@ -5,6 +5,7 @@
 struct eapp_sound;
 extern unsigned test_sound_play_count;
 struct eapp_framebuffer { uint16_t *pixels; uint32_t width,height,stride_pixels; };
+void eapp_draw_text(const struct eapp_framebuffer*,int,int,const char*,uint16_t,unsigned);
 void eapp_clear(const struct eapp_framebuffer*,uint16_t);
 void eapp_fill_rect(const struct eapp_framebuffer*,int,int,int,int,uint16_t);
 void eapp_draw_line(const struct eapp_framebuffer*,int,int,int,int,uint16_t);

@@ -5,14 +5,17 @@
 #include "../swf/swf.h"
 #include "../runtime/timeline.h"
 #include "../render/render.h"
+#include "../text/font.h"
 #include "../avm1/avm1.h"
 #include "../avm2/abc.h"
 #define RUFFLE_PLAYER_MAX_SHAPES 64
 #define RUFFLE_PLAYER_MAX_OBJECTS 48
 #define RUFFLE_PLAYER_MAX_SOUNDS 24
+#define RUFFLE_PLAYER_MAX_TEXTS 32
 #define RUFFLE_PLAYER_MAX_FRAMES 256
 struct ruffle_shape_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_sound_ref { uint16_t id; uint8_t *pcm; size_t bytes; struct eapp_sound *handle; };
+struct ruffle_text_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_display_object { uint16_t id, depth; struct ruffle_matrix matrix; };
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {
@@ -22,10 +25,12 @@ struct ruffle_player {
  struct ruffle_avm1 avm1;
  struct ruffle_abc_info abc;
  struct ruffle_shape_ref shapes[RUFFLE_PLAYER_MAX_SHAPES];
+ struct ruffle_text_ref texts[RUFFLE_PLAYER_MAX_TEXTS];
+ struct ruffle_font_bank fonts;
  struct ruffle_sound_ref sounds[RUFFLE_PLAYER_MAX_SOUNDS];
  struct ruffle_display_object objects[RUFFLE_PLAYER_MAX_OBJECTS];
  struct ruffle_frame_range frames[RUFFLE_PLAYER_MAX_FRAMES];
- uint16_t shape_count, sound_count, object_count, frame_count, applied_frame;
+ uint16_t shape_count, text_count, sound_count, object_count, frame_count, applied_frame;
  uint16_t background;
  uint8_t has_abc, loaded, unsupported_tags;
 };

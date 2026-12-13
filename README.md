@@ -33,7 +33,7 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 - **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, PlaceObject/PlaceObject2 and RemoveObject/RemoveObject2 depth updates.
 - **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
 - **Audio seed:** decodes and plays DefineSound uncompressed PCM (format 3) from StartSound, including unsigned 8-bit conversion and 5512 Hz to 11025 Hz resampling. MP3, ADPCM, streaming audio and full SoundInfo looping/pan/volume semantics are not implemented.
-- **Text helper:** UTF-8-safe fallback into the SDK 5x7 text rasterizer. This is not embedded SWF font or text-field support.
+- **Text/font fallback:** DefineFont2/3 glyph code-table mapping and DefineText/DefineText2 record parsing rendered through the SDK's built-in 5x7 font. Embedded glyph outlines, kerning, advanced layout and non-ASCII glyph rasterization are still unsupported.
 - **Host tests:** FWS parsing, CWS and ZWS decompression fixtures, AVM1 arithmetic, and ABC structure parsing.
 
 ## Not yet complete
@@ -42,7 +42,7 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 - sprites, buttons, clip events, mouse hit testing, PlaceObject3, masks, morphs and complete frame-script/timeline semantics
 - full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
 - full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
-- embedded DefineFont/DefineFont2/DefineFont3 glyph parsing and text-field semantics
+- embedded font glyph-outline rasterization, full DefineText layout, kerning, font metrics, CFF fonts and non-ASCII text rendering
 - JPEG/PNG/lossless bitmap decoding
 - ADPCM, MP3 and streaming audio, plus audio synchronization
 - video codecs, filters, blend modes, accessibility and networking APIs
