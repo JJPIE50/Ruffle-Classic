@@ -2,7 +2,7 @@
 
 A native C Flash-runtime project for RevisionOS on iPod Classic 6G/6.5G. This is a native implementation effort: it does not embed the Rust Ruffle player and it is not affiliated with Ruffle or Adobe.
 
-**Honest status:** this update adds a much wider runtime foundation, but it is not yet a complete Ruffle-equivalent player and does not claim Candy Crush compatibility. AVM1 has an initial bytecode subset; AVM2 has an ABC structural parser and a deliberately small numeric bytecode interpreter. The renderer and player now include initial nested-sprite frame replay, lossless SWF bitmap decoding, and a partial vector/text path; this is still not a complete SWF display-list or ActionScript implementation.
+**Honest status:** this is an evolving SWF/ActionScript runtime, not a complete Flash Player or Ruffle-equivalent engine. The project adds individually testable compatibility components; support for those primitives does not imply that every matching SWF tag or ActionScript API is wired through the player.
 
 ## Target
 
@@ -24,31 +24,25 @@ The script bootstraps the eApp SDK from https://github.com/aurelian-th/ipod-thin
 
 The package is created in build/ruffleclassic/. Install it under /Revision/Games/ruffleclassic/ with Homebrew enabled. Add your own legally obtained SWF as game.swf to the app package to test the player shell.
 
-## New runtime code in this update
+## Runtime components
 
-- **FWS/CWS/ZWS ingestion:** FWS validation, zlib/DEFLATE decoding for CWS with Adler-32 verification, and LZMA decoding for ZWS. Expansion is caller-buffered and has compressed-size/dictionary limits.
-- **SWF parsing:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
-- **AVM1 partial interpreter:** ActionPush, constant pools, arithmetic/logic, variables, string operations, stack helpers, conditional/unconditional branches, frame waits and timeline controls. Objects, functions, prototype chains, clip events and built-ins remain absent.
-- **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores bytecode. The numeric interpreter adds locals, integer/uint pushes, conversions, arithmetic, bitwise operations and branches. It is not an AVM2 object/scope/class runtime.
-- **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, lossless DefineBitsLossless/2 RGB/ARGB decoding, JPEG DefineBits/DefineBitsJPEG3 decoding and alpha blending, PlaceObject/PlaceObject2/basic PlaceObject3/RemoveObject/RemoveObject2, recursive nested DefineSprite frame replay, DefineButton/DefineButton2 state records, simple hit testing and click-wheel pointer activation.
-- **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
-- **Audio:** decodes and plays DefineSound PCM (format 3), Flash ADPCM (format 1), and MP3 (format 2) through the eApp PCM sound API. It includes 8-bit PCM conversion and 5512 Hz resampling. Streaming audio and full SoundInfo looping/pan/volume semantics are not implemented.
-- **Text/font fallback:** DefineFont2/3 glyph code-table mapping and DefineText/DefineText2 record parsing rendered through the SDK's built-in 5x7 font. Embedded glyph outlines, kerning, advanced layout and non-ASCII glyph rasterization are still unsupported.
-- **Host tests:** FWS parsing, CWS/ZWS decompression, AVM1 arithmetic/branching, ABC/AVM2 numeric methods, nested sprite timelines, button click dispatch, PCM playback, fonts and lossless bitmap decode/render.
+- **SWF ingestion:** FWS validation, zlib/DEFLATE decoding for CWS with Adler-32 verification, and LZMA decoding for ZWS. Expansion is caller-buffered and compressed-size/dictionary limits are enforced.
+- **SWF parser:** frame header, stage RECT, frame rate/count, bounded tag traversal and tag-family inventory.
+- **AVM1:** initial ActionScript 1/2 bytecode subset (stack, arithmetic, variables, strings and branches). This is not full AVM1: function closures, prototype inheritance, complete object semantics, scopes, clip events and browser APIs are still incomplete.
+- **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; the numeric interpreter handles a small numeric bytecode subset. There is no complete ActionScript 3 object, class, scope, namespace, exception or garbage-collection runtime.
+- **Display list and shapes:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, lossless DefineBitsLossless/2 RGB/ARGB decoding, JPEG DefineBits/DefineBitsJPEG3 decoding, PlaceObject/PlaceObject2/basic PlaceObject3/RemoveObject/RemoveObject2, recursive nested DefineSprite frame replay and basic DefineButton state/hit testing.
+- **Paint primitives:** linear/radial gradient stop sampling with pad/repeat/reflect spread, gradient-filled polygon rasterization, transformed nearest-neighbor bitmap-pattern polygon rasterization, and RGB565 texture sampling. These are reusable render APIs; the current SWF shape-style parser does not yet bind SWF gradient/bitmap fill records to these APIs.
+- **Effects primitives:** bounded RGB565 box blur, 3x4 RGB color-matrix processing, alpha-mask compositing, and point-wise morph interpolation. These provide low-level operations for SWF filters/masks/morph shapes; the SWF tag parser/player does not yet parse and apply all filter, mask, and morph tag semantics.
+- **Text/fonts:** DefineFont2/3 glyph code-table mapping and DefineText/DefineText2 record parsing, with the built-in 5x7 font fallback. Embedded glyph outlines, full layout, kerning and non-ASCII text rasterization remain outstanding.
+- **Audio:** decodes DefineSound PCM (format 3), Flash ADPCM (format 1), and MP3 (format 2). A bounded interleaved PCM ring queue supports frame-aligned producer/consumer streaming, wraparound and silence on underrun. The eApp player still uses static sound objects; SWF SoundStreamHead/Block decoding and live connection to an eApp streaming output backend are not yet implemented.
+- **Timeline/input:** 8.8 frame-rate accumulator, root frame indexing, basic display-list replay, play/pause and click-wheel pointer/button dispatch.
+- **Tests:** host-side coverage for SWF ingestion, decompression, AVM1 arithmetic/branching, ABC/AVM2 numeric methods, player timelines/buttons, image decode, PCM/ADPCM/MP3, gradient sampling, filter/morph primitives, and the streaming audio queue.
 
-## Not yet complete
+## Remaining compatibility work
 
-- SWF shape-style and edge-record decoding, gradients, bitmap fills, morph shapes, masks, filters and full display-list semantics
-- complete button transition/action-condition handling, button filter/blend rendering, clip events, advanced PlaceObject3 filters/clip actions, masks, morphs, nested-sprite event semantics and full frame-script/timeline semantics
-- full AVM1 compatibility (objects, prototypes, functions, scopes, with, constructors, built-ins, E4X and browser APIs)
-- full AVM2 compatibility (objects, classes, inheritance, traits, namespaces, scope chain, multinames, method calls, exceptions, garbage collection and built-ins)
-- embedded font glyph-outline rasterization, full DefineText layout, kerning, font metrics, CFF fonts and non-ASCII text rendering
-- JPEG/PNG image decoding (lossless RGB/ARGB bitmaps are implemented)
-- ADPCM, MP3 and streaming audio, plus full audio synchronization/looping/volume semantics
-- video codecs, filters, blend modes, accessibility and networking APIs
-- performance tuning and real hardware testing
+A complete player still needs full AVM1 and AVM2 virtual machines; embedded glyph-shape parsing/rasterization; wiring gradient and bitmap fill styles into shape records; SWF MorphShape tag parsing; display-list mask depth/clipping; the full SWF filter set and blend modes; Button2 transition-condition and clip-event dispatch; SoundStreamHead/Block decoding and real-time output integration; plus broad Flash APIs (Display, Events, Text, NetConnection/URLLoader, LocalConnection, SharedObject, timers, keyboard/mouse, stage, security and browser bridge APIs). These are substantial, interdependent systems and have not been implemented merely by the low-level primitives above.
 
-Those parts are tightly coupled: a game cannot run merely because its SWF decompresses or its ABC file parses. Candy Crush Flash-era releases may use many of these systems. A legal game SWF and actual iPod testing are required before compatibility can be claimed.
+Candy Crush compatibility is unverified. A legally obtained game SWF and real RevisionOS/iPod testing are required before claiming that a particular release runs.
 
 ## Tests
 
@@ -58,10 +52,8 @@ GitHub Actions runs the same portable host tests on pushes and pull requests.
 
 ## Third-party code
 
-- Mark Adler's puff DEFLATE decoder: zlib license, notice retained in vendor/zlib/puff.h.
 - Igor Pavlov's LZMA SDK decoder: public domain, upstream notice retained in vendor/lzma/LICENSE.md.
-
-See THIRD_PARTY_NOTICES.md.
+- miniz, minimp3 and stb_image are vendored under their upstream licenses; see per-library notices and THIRD_PARTY_NOTICES.md.
 
 ## License
 
