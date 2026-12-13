@@ -61,7 +61,7 @@ int main(void){
  }
  {
   uint8_t program[96];size_t n=0;
-  push_int(program,&n,1);push_string(program,&n,"flash");push_int(program,&n,1);
+  push_int(program,&n,1);push_int(program,&n,1);push_string(program,&n,"flash");
   push_string(program,&n,"charAt");program[n++]=0x52;
   ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(vm.sp==1&&vm.stack[0].type==AVM1_STRING&&strcmp(vm.stack[0].string,"l")==0);
