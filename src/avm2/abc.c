@@ -93,7 +93,7 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
         if (i < 64) out->integers[i] = value;
     }
     if (read_u30(&r, &count)) return -1;
-    out->uint_count = count;
+    out->uint32_count = count;
     for (i = 1; i < count; ++i) if (read_u30(&r, &x)) return -1;
 
     if (read_u30(&r, &count)) return -1;
