@@ -9,8 +9,10 @@
 #include "../avm2/abc.h"
 #define RUFFLE_PLAYER_MAX_SHAPES 64
 #define RUFFLE_PLAYER_MAX_OBJECTS 48
+#define RUFFLE_PLAYER_MAX_SOUNDS 24
 #define RUFFLE_PLAYER_MAX_FRAMES 256
 struct ruffle_shape_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
+struct ruffle_sound_ref { uint16_t id; uint8_t *pcm; size_t bytes; struct eapp_sound *handle; };
 struct ruffle_display_object { uint16_t id, depth; struct ruffle_matrix matrix; };
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {
@@ -20,12 +22,14 @@ struct ruffle_player {
  struct ruffle_avm1 avm1;
  struct ruffle_abc_info abc;
  struct ruffle_shape_ref shapes[RUFFLE_PLAYER_MAX_SHAPES];
+ struct ruffle_sound_ref sounds[RUFFLE_PLAYER_MAX_SOUNDS];
  struct ruffle_display_object objects[RUFFLE_PLAYER_MAX_OBJECTS];
  struct ruffle_frame_range frames[RUFFLE_PLAYER_MAX_FRAMES];
- uint16_t shape_count, object_count, frame_count, applied_frame;
+ uint16_t shape_count, sound_count, object_count, frame_count, applied_frame;
  uint16_t background;
  uint8_t has_abc, loaded, unsupported_tags;
 };
+void ruffle_player_destroy(struct ruffle_player *player);
 int ruffle_player_load(struct ruffle_player *player,const uint8_t *data,size_t size);
 void ruffle_player_tick(struct ruffle_player *player,uint32_t elapsed_ms);
 void ruffle_player_seek(struct ruffle_player *player,uint16_t frame);

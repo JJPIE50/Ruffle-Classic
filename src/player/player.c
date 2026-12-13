@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "player.h"
 #include "../render/shape.h"
+#include "../audio/pcm.h"
 #include <string.h>
 
 struct bit_reader { const uint8_t *p; size_t n, bit; };
@@ -35,6 +36,19 @@ static int tag_record(const uint8_t*d,size_t n,size_t*pos,uint16_t*code,const ui
  if(l==63u){if(*pos+4>n)return -1;l=le32p(d+*pos);*pos+=4;}
  if(l>n-*pos)return -1;*payload=d+*pos;*len=l;*pos+=l;return 0;
 }
+static int store_sound(struct ruffle_player*p,const uint8_t*b,size_t n){
+ uint16_t id;uint8_t flags;size_t cap,bytes=0;uint32_t rate=0,channels=0,bits=0;uint8_t*pcm;struct eapp_sound*sound;
+ if(n<7)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));flags=b[2];
+ if((flags>>4)!=3)return 0;
+ if(p->sound_count>=RUFFLE_PLAYER_MAX_SOUNDS)return -1;
+ cap=(n-7u)*3u+16u;if(cap>1024u*1024u)return -1;
+ pcm=(uint8_t*)eapp_alloc(cap);if(!pcm)return -1;
+ if(ruffle_swf_decode_pcm(b,n,pcm,cap,&bytes,&rate,&channels,&bits)!=0){eapp_free(pcm);return -1;}
+ sound=eapp_sound_create(pcm,bytes,rate,channels,bits);if(!sound){eapp_free(pcm);return -1;}
+ p->sounds[p->sound_count].id=id;p->sounds[p->sound_count].pcm=pcm;
+ p->sounds[p->sound_count].bytes=bytes;p->sounds[p->sound_count].handle=sound;p->sound_count++;return 0;
+}
+static void play_sound(struct ruffle_player*p,uint16_t id){for(unsigned i=0;i<p->sound_count;i++)if(p->sounds[i].id==id&&p->sounds[i].handle){eapp_sound_play(p->sounds[i].handle);return;}}
 static int store_shape(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
  uint16_t id;if(n<2)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));
  for(unsigned i=0;i<p->shape_count;i++)if(p->shapes[i].id==id){p->shapes[i].tag_code=code;p->shapes[i].data=b;p->shapes[i].size=n;return 0;}
@@ -80,6 +94,7 @@ static void apply_frame_tags(struct ruffle_player*p,unsigned frame){
   case 5:if(len>=4)remove_depth(p,(uint16_t)(b[2]|((uint16_t)b[3]<<8)));break;
   case 9:if(len>=3){uint8_t r=b[0],g=b[1],bl=b[2];p->background=(uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(bl>>3));}break;
   case 12:(void)ruffle_avm1_execute(&p->avm1,b,len);break;
+  case 15:if(len>=2)play_sound(p,(uint16_t)(b[0]|((uint16_t)b[1]<<8)));break;
   case 26:if(apply_place2(p,b,len))p->unsupported_tags++;break;
   case 28:if(len>=2)remove_depth(p,(uint16_t)(b[0]|((uint16_t)b[1]<<8)));break;
   default:break;
@@ -100,6 +115,7 @@ static int make_frame_ranges(struct ruffle_player*p){
  start=pos;unsigned frame=0;
  while(pos<p->size){size_t record_start;if(tag_record(p->data,p->size,&pos,&code,&b,&len,&record_start))return -1;
   if(code==2||code==22||code==32||code==83){if(store_shape(p,code,b,len))p->unsupported_tags++;}
+  else if(code==14){if(store_sound(p,b,len))p->unsupported_tags++;}
   else if(code==82&&len>5){size_t name=4;while(name<len&&b[name])name++;if(name+1<len){if(ruffle_abc_parse(b+name+1,len-name-1,&p->abc)==0)p->has_abc=1;}}
   else if(code==1){if(frame<p->frame_count){p->frames[frame].start=start;p->frames[frame].end=record_start;frame++;}start=pos;if(frame>=p->frame_count)break;}
   else if(code==0)break;
@@ -108,9 +124,17 @@ static int make_frame_ranges(struct ruffle_player*p){
  if(!p->frame_count)return -1;
  return 0;
 }
+void ruffle_player_destroy(struct ruffle_player*p){
+ if(!p)return;
+ for(unsigned i=0;i<p->sound_count;i++){
+  if(p->sounds[i].handle)eapp_sound_free(p->sounds[i].handle);
+  if(p->sounds[i].pcm)eapp_free(p->sounds[i].pcm);
+ }
+ memset(p,0,sizeof(*p));
+}
 int ruffle_player_load(struct ruffle_player*p,const uint8_t*d,size_t n){
  if(!p||!d||n<8)return -1;memset(p,0,sizeof(*p));p->data=d;p->size=n;p->background=0;
- if(ruffle_swf_parse(d,n,&p->movie)||make_frame_ranges(p))return -1;
+ if(ruffle_swf_parse(d,n,&p->movie)||make_frame_ranges(p)){ruffle_player_destroy(p);return -1;}
  ruffle_timeline_init(&p->timeline,p->movie.frame_count,p->movie.frame_rate_8_8);
  ruffle_avm1_init(&p->avm1);p->avm1.playing=1;p->applied_frame=0xffff;p->loaded=1;
  ruffle_player_seek(p,0);return 0;

@@ -32,7 +32,7 @@ The package is created in build/ruffleclassic/. Install it under /Revision/Games
 - **AVM2/ABC:** validates ABC pools, methods, classes, scripts, traits and method bodies; stores method bytecode. A small numeric interpreter supports selected push, arithmetic, branch and return instructions, not the AVM2 object/scope runtime.
 - **Rendering and display list:** 16.16 transforms, scanline polygon fill, solid-fill DefineShape/2/3/4 paths, quadratic-edge approximation, PlaceObject/PlaceObject2 and RemoveObject/RemoveObject2 depth updates.
 - **Timeline/player:** 8.8 frame-rate accumulator, frame-range indexing, depth-sorted display list, basic frame replay, play/pause and frame stepping.
-- **Audio seed:** decodes SWF DefineSound uncompressed PCM (format 3), including unsigned 8-bit conversion. MP3, ADPCM, streaming audio, resampling and SoundInfo playback are not implemented.
+- **Audio seed:** decodes and plays DefineSound uncompressed PCM (format 3) from StartSound, including unsigned 8-bit conversion and 5512 Hz to 11025 Hz resampling. MP3, ADPCM, streaming audio and full SoundInfo looping/pan/volume semantics are not implemented.
 - **Text helper:** UTF-8-safe fallback into the SDK 5x7 text rasterizer. This is not embedded SWF font or text-field support.
 - **Host tests:** FWS parsing, CWS and ZWS decompression fixtures, AVM1 arithmetic, and ABC structure parsing.
 

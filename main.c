@@ -16,7 +16,7 @@ static uint32_t last_tick;
 static int loaded,selection,load_error;
 static void *app_alloc(size_t n){return eapp_alloc(n);}
 static void app_free(void*p){eapp_free(p);}
-static void unload_movie(void){if(movie_bytes)eapp_free(movie_bytes);movie_bytes=0;movie_size=0;loaded=0;load_error=0;memset(&player,0,sizeof player);}
+static void unload_movie(void){ruffle_player_destroy(&player);if(movie_bytes)eapp_free(movie_bytes);movie_bytes=0;movie_size=0;loaded=0;load_error=0;memset(&player,0,sizeof player);}
 static int load_default_movie(void){
  struct eapp_file*file;uint8_t*raw,*expanded;uint32_t raw_size,declared;size_t expanded_size=0;int got,rc;
  unload_movie();file=eapp_file_open("game.swf");if(!file){load_error=1;return -1;}
