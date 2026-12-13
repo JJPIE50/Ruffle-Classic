@@ -68,6 +68,7 @@ int main(void){
  }
  {
   uint8_t program[160];size_t n=0;
+  ruffle_avm1_init(&vm);
   push_int(program,&n,4);push_int(program,&n,9);push_int(program,&n,2);program[n++]=0x42;
   push_string(program,&n,"arr");program[n++]=0x1d;
   push_int(program,&n,7);push_int(program,&n,1);push_string(program,&n,"arr");program[n++]=0x1c;
