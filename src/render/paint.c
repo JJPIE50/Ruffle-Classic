@@ -70,12 +70,13 @@ static int wrapped(int v,int limit,int repeat)
  if(repeat){r=v%limit;if(r<0)r+=limit;return r;}
  if(v<0)return 0;if(v>=limit)return limit-1;return v;
 }
-static uint16_t texture_sample(const struct ruffle_texture*t,int32_t x,int32_t y)
+static int texture_sample(const struct ruffle_texture*t,int32_t x,int32_t y,uint16_t*out)
 {
- int ix,iy;
- if(!t||!t->pixels||!t->width||!t->height)return 0;
- ix=wrapped(x/20,t->width,t->repeat_x);iy=wrapped(y/20,t->height,t->repeat_y);
- return t->pixels[(size_t)iy*t->stride_pixels+(unsigned)ix];
+ int ix,iy,px=x/20,py=y/20;
+ if(!t||!out||!t->pixels||!t->width||!t->height)return 0;
+ if(t->clip&&(px<0||py<0||px>=t->width||py>=t->height))return 0;
+ ix=wrapped(px,t->width,t->repeat_x);iy=wrapped(py,t->height,t->repeat_y);
+ *out=t->pixels[(size_t)iy*t->stride_pixels+(unsigned)ix];return 1;
 }
 static int render_painted_polygon(const struct eapp_framebuffer*fb,const struct ruffle_matrix*shape,
  const struct ruffle_matrix*paint,const struct ruffle_point*p,unsigned n,
@@ -106,7 +107,8 @@ static int render_painted_polygon(const struct eapp_framebuffer*fb,const struct 
     int32_t wx,wy,px,py;uint16_t color;
     if(inverse_apply(shape,sx*20+10,sy*20+10,&wx,&wy))continue;
     if(inverse_apply(paint,wx,wy,&px,&py))continue;
-    color=g?ruffle_gradient_sample(g,px,py):texture_sample(t,px,py);
+    if(g)color=ruffle_gradient_sample(g,px,py);
+    else if(!texture_sample(t,px,py,&color))continue;
     eapp_draw_pixel(fb,sx,sy,color);
    }
   }

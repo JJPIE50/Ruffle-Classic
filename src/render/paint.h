@@ -15,7 +15,7 @@ struct ruffle_texture {
  const uint16_t *pixels;
  uint16_t width, height;
  uint32_t stride_pixels;
- uint8_t repeat_x, repeat_y;
+ uint8_t repeat_x, repeat_y, clip;
 };
 /* x/y are in SWF gradient coordinates (-16384..16384). */
 uint16_t ruffle_gradient_sample(const struct ruffle_gradient *gradient,int32_t x,int32_t y);

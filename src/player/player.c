@@ -324,7 +324,7 @@ static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*
 }
 static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame){
  struct ruffle_matrix final;compose(parent,&o->matrix,&final);
- for(unsigned s=0;s<p->shape_count;s++)if(p->shapes[s].id==o->id){(void)ruffle_shape_render_tag(p->shapes[s].data,p->shapes[s].size,p->shapes[s].tag_code,fb,&final);return;}
+ for(unsigned s=0;s<p->shape_count;s++)if(p->shapes[s].id==o->id){(void)ruffle_shape_render_tag_assets(p->shapes[s].data,p->shapes[s].size,p->shapes[s].tag_code,p->bitmaps,p->bitmap_count,fb,&final);return;}
  for(unsigned b=0;b<p->bitmap_count;b++)if(p->bitmaps[b].id==o->id){ruffle_bitmap_render(&p->bitmaps[b],fb,&final);return;}
  for(unsigned t=0;t<p->text_count;t++)if(p->texts[t].id==o->id){(void)ruffle_text_render_tag(p->texts[t].data,p->texts[t].size,p->texts[t].tag_code,&p->fonts,fb,&final);return;}
  for(unsigned s=0;s<p->sprite_count;s++)if(p->sprites[s].id==o->id){render_sprite(p,&p->sprites[s],&final,fb,depth+1,frame);return;}
