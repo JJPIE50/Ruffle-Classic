@@ -2,6 +2,17 @@
 #include "../src/avm1/avm1.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
+static void put16(uint8_t*out,size_t*at,uint16_t v){out[(*at)++]=(uint8_t)v;out[(*at)++]=(uint8_t)(v>>8);}
+static void push_int(uint8_t*out,size_t*at,int32_t v){
+ out[(*at)++]=0x96;put16(out,at,5);out[(*at)++]=7;
+ out[(*at)++]=(uint8_t)v;out[(*at)++]=(uint8_t)(v>>8);
+ out[(*at)++]=(uint8_t)(v>>16);out[(*at)++]=(uint8_t)(v>>24);
+}
+static void push_string(uint8_t*out,size_t*at,const char*s){
+ size_t n=strlen(s);out[(*at)++]=0x96;put16(out,at,(uint16_t)(n+2));out[(*at)++]=0;
+ memcpy(out+*at,s,n+1);*at+=n+1;
+}
 int main(void){
  struct ruffle_avm1 vm;
  const uint8_t code[]={0x96,5,0,7,7,0,0,0,0x96,5,0,7,5,0,0,0,0x0a,0};
@@ -11,5 +22,19 @@ int main(void){
  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,code,sizeof code)==0);assert(vm.sp==1&&vm.stack[0].number==12);
  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,branch,sizeof branch)==0);assert(vm.sp==1&&vm.stack[0].number==7);
  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,object_code,sizeof object_code)==0);assert(vm.sp==1&&vm.stack[0].number==9);
- puts("AVM1 arithmetic, branches and object member tests passed");return 0;
+ {
+  uint8_t program[160],body[40];size_t n=0,b=0;
+  body[b++]=0x96;put16(body,&b,6);body[b++]=0;memcpy(body+b,"left",5);b+=5;body[b++]=0x1c;
+  body[b++]=0x96;put16(body,&b,7);body[b++]=0;memcpy(body+b,"right",6);b+=6;body[b++]=0x1c;
+  body[b++]=0x0a;body[b++]=0x3e;
+  program[n++]=0x9b;put16(program,&n,(uint16_t)(5+2+5+6+2+b));
+  memcpy(program+n,"add2",5);n+=5;put16(program,&n,2);
+  memcpy(program+n,"left",5);n+=5;memcpy(program+n,"right",6);n+=6;
+  put16(program,&n,(uint16_t)b);memcpy(program+n,body,b);n+=b;
+  push_int(program,&n,2);push_int(program,&n,3);push_int(program,&n,2);push_string(program,&n,"add2");
+  program[n++]=0x3d;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].number==5&&vm.function_count==1);
+ }
+ puts("AVM1 arithmetic, branches, objects and function-call tests passed");return 0;
 }

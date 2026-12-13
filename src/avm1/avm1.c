@@ -50,14 +50,36 @@ static const char *to_string(struct ruffle_avm1*vm,struct ruffle_avm1_value v){
 static int push(struct ruffle_avm1*vm,struct ruffle_avm1_value v){if(vm->sp>=RUFFLE_AVM1_STACK){vm->error=1;return -1;}vm->stack[vm->sp++]=v;return 0;}
 static struct ruffle_avm1_value pop(struct ruffle_avm1*vm){struct ruffle_avm1_value v=value(AVM1_UNDEFINED,0,0);if(!vm->sp){vm->error=1;return v;}return vm->stack[--vm->sp];}
 static struct ruffle_avm1_value peek(struct ruffle_avm1*vm){return vm->sp?vm->stack[vm->sp-1]:value(AVM1_UNDEFINED,0,0);}
+static int copy_name(char*dst,size_t cap,const char*src){
+ size_t n=slen(src);if(!cap)return -1;if(n>=cap)n=cap-1;memcpy(dst,src,n);dst[n]=0;return 0;
+}
 static int setvar(struct ruffle_avm1*vm,const char*name,struct ruffle_avm1_value v){
- unsigned i;for(i=0;i<vm->var_count;i++)if(eqstr(vm->vars[i].name,name)){vm->vars[i].value=v;return 0;}
- if(vm->var_count>=RUFFLE_AVM1_VARS)return -1;i=vm->var_count++;
- {size_t n=slen(name);if(n>=sizeof vm->vars[i].name)n=sizeof vm->vars[i].name-1;memcpy(vm->vars[i].name,name,n);vm->vars[i].name[n]=0;}
- vm->vars[i].value=v;return 0;
+ for(unsigned f=vm->frame_count;f>0;f--){
+  struct ruffle_avm1_scope*scope=&vm->frames[f-1];
+  for(unsigned i=0;i<scope->var_count;i++)if(eqstr(scope->vars[i].name,name)){scope->vars[i].value=v;return 0;}
+ }
+ for(unsigned i=0;i<vm->var_count;i++)if(eqstr(vm->vars[i].name,name)){vm->vars[i].value=v;return 0;}
+ if(vm->var_count>=RUFFLE_AVM1_VARS)return -1;
+ {struct ruffle_avm1_var*vptr=&vm->vars[vm->var_count++];copy_name(vptr->name,sizeof vptr->name,name);vptr->value=v;}
+ return 0;
+}
+static int define_local(struct ruffle_avm1*vm,const char*name,struct ruffle_avm1_value v){
+ if(!vm->frame_count)return setvar(vm,name,v);
+ {
+  struct ruffle_avm1_scope*scope=&vm->frames[vm->frame_count-1];
+  for(unsigned i=0;i<scope->var_count;i++)if(eqstr(scope->vars[i].name,name)){scope->vars[i].value=v;return 0;}
+  if(scope->var_count>=RUFFLE_AVM1_LOCALS)return -1;
+  {struct ruffle_avm1_var*vptr=&scope->vars[scope->var_count++];copy_name(vptr->name,sizeof vptr->name,name);vptr->value=v;}
+ }
+ return 0;
 }
 static struct ruffle_avm1_value getvar(struct ruffle_avm1*vm,const char*name){
- for(unsigned i=0;i<vm->var_count;i++)if(eqstr(vm->vars[i].name,name))return vm->vars[i].value;return value(AVM1_UNDEFINED,0,0);
+ for(unsigned f=vm->frame_count;f>0;f--){
+  struct ruffle_avm1_scope*scope=&vm->frames[f-1];
+  for(unsigned i=0;i<scope->var_count;i++)if(eqstr(scope->vars[i].name,name))return scope->vars[i].value;
+ }
+ for(unsigned i=0;i<vm->var_count;i++)if(eqstr(vm->vars[i].name,name))return vm->vars[i].value;
+ return value(AVM1_UNDEFINED,0,0);
 }
 static int read_cstr(const uint8_t*c,size_t n,size_t*at,const char**s){
  size_t begin=*at;while(*at<n&&c[*at])(*at)++;if(*at>=n)return -1;*s=(const char*)c+begin;(*at)++;return 0;
@@ -118,6 +140,41 @@ static int same_value(struct ruffle_avm1_value a,struct ruffle_avm1_value b)
  if(a.type==AVM1_OBJECT||a.type==AVM1_ARRAY)return a.number==b.number;
  return a.number==b.number;
 }
+static int execute_internal(struct ruffle_avm1*vm,const uint8_t*c,size_t n,unsigned depth);
+static int call_function(struct ruffle_avm1*vm,unsigned index,const struct ruffle_avm1_value*args,unsigned argc,unsigned depth){
+ struct ruffle_avm1_function*fn;struct ruffle_avm1_value saved_return,result;uint16_t saved_sp;int status;
+ if(index>=vm->function_count||depth>=8||vm->frame_count>=RUFFLE_AVM1_FRAMES)return -1;
+ fn=&vm->functions[index];saved_sp=vm->sp;saved_return=vm->return_value;
+ memset(&vm->frames[vm->frame_count],0,sizeof(vm->frames[vm->frame_count]));
+ vm->frame_count++;
+ for(unsigned i=0;i<fn->parameter_count;i++){
+  struct ruffle_avm1_value arg=i<argc?args[i]:value(AVM1_UNDEFINED,0,0);
+  if(define_local(vm,fn->parameters[i],arg))return -1;
+ }
+ vm->sp=0;vm->return_value=value(AVM1_UNDEFINED,0,0);
+ status=execute_internal(vm,fn->code,fn->code_size,depth+1);
+ result=vm->return_value;vm->frame_count--;vm->sp=saved_sp;vm->return_value=saved_return;
+ if(status<0)return status;
+ return push(vm,result);
+}
+static int store_function(struct ruffle_avm1*vm,const char*name,const char**params,unsigned param_count,
+ const uint8_t*code,size_t code_size){
+ unsigned index;
+ struct ruffle_avm1_function*fn;
+ if(vm->function_count>=RUFFLE_AVM1_FUNCTIONS||code_size>65535u)return -1;
+ index=vm->function_count++;fn=&vm->functions[index];memset(fn,0,sizeof(*fn));
+ copy_name(fn->name,sizeof fn->name,name);
+ fn->parameter_count=(uint8_t)(param_count>RUFFLE_AVM1_PARAMS?RUFFLE_AVM1_PARAMS:param_count);
+ for(unsigned i=0;i<fn->parameter_count;i++)copy_name(fn->parameters[i],sizeof fn->parameters[i],params[i]);
+ fn->code=code;fn->code_size=(uint16_t)code_size;
+ if(name&&name[0])return setvar(vm,name,value(AVM1_FUNCTION,index+1u,0));
+ return push(vm,value(AVM1_FUNCTION,index+1u,0));
+}
+static int function_index(struct ruffle_avm1*vm,struct ruffle_avm1_value name){
+ if(name.type==AVM1_FUNCTION){unsigned n=(unsigned)name.number;return n&&n<=vm->function_count?(int)n-1:-1;}
+ for(unsigned i=0;i<vm->function_count;i++)if(eqstr(vm->functions[i].name,to_string(vm,name)))return (int)i;
+ return -1;
+}
 static int execute_internal(struct ruffle_avm1*vm,const uint8_t*c,size_t n,unsigned depth)
 {
  size_t at=0;if(!vm||(!c&&n)||depth>8)return -1;
@@ -150,7 +207,8 @@ static int execute_internal(struct ruffle_avm1*vm,const uint8_t*c,size_t n,unsig
   case 0x17:(void)pop(vm);break;
   case 0x18:{struct ruffle_avm1_value a=pop(vm);if(push(vm,num((int32_t)number(a))))return -1;break;}
   case 0x1c:{struct ruffle_avm1_value a=pop(vm);if(push(vm,getvar(vm,to_string(vm,a))))return -1;break;}
-  case 0x1d:case 0x3c:{struct ruffle_avm1_value name=pop(vm),v=pop(vm);if(setvar(vm,to_string(vm,name),v))return -1;break;}
+  case 0x1d:{struct ruffle_avm1_value name=pop(vm),v=pop(vm);if(setvar(vm,to_string(vm,name),v))return -1;break;}
+  case 0x3c:{struct ruffle_avm1_value name=pop(vm),v=pop(vm);if(define_local(vm,to_string(vm,name),v))return -1;break;}
   case 0x22:{struct ruffle_avm1_value prop=pop(vm),target=pop(vm);if(push(vm,getmember(vm,target,to_string(vm,prop))))return -1;break;}
   case 0x23:{struct ruffle_avm1_value prop=pop(vm),target=pop(vm),v=pop(vm);if(setmember(vm,target,to_string(vm,prop),v))vm->error=1;break;}
   case 0x26:{struct ruffle_avm1_value a=pop(vm);const char*s=to_string(vm,a);size_t z=slen(s);if(z>=sizeof vm->last_trace)z=sizeof vm->last_trace-1;memcpy(vm->last_trace,s,z);vm->last_trace[z]=0;break;}
@@ -169,7 +227,18 @@ static int execute_internal(struct ruffle_avm1*vm,const uint8_t*c,size_t n,unsig
    else for(unsigned i=0;i<argc;i++)(void)pop(vm);
    if(push(vm,obj))return -1;break;
   }
-  case 0x41:{struct ruffle_avm1_value name=pop(vm);if(setvar(vm,to_string(vm,name),value(AVM1_UNDEFINED,0,0)))return -1;break;}
+  case 0x41:{struct ruffle_avm1_value name=pop(vm);if(define_local(vm,to_string(vm,name),value(AVM1_UNDEFINED,0,0)))return -1;break;}
+  case 0x3d:{
+   struct ruffle_avm1_value name=pop(vm),count_value=pop(vm),args[RUFFLE_AVM1_STACK];
+   unsigned argc=(unsigned)number(count_value);int index;
+   if(argc>RUFFLE_AVM1_STACK||vm->sp<argc)return -1;
+   for(unsigned i=argc;i>0;i--)args[i-1]=pop(vm);
+   index=function_index(vm,name);
+   if(index<0){if(push(vm,value(AVM1_UNDEFINED,0,0)))return -1;}
+   else if(call_function(vm,(unsigned)index,args,argc,depth))return -1;
+   break;
+  }
+  case 0x3e:{vm->return_value=vm->sp?pop(vm):value(AVM1_UNDEFINED,0,0);return 1;}
   case 0x42:{
    struct ruffle_avm1_value cv=pop(vm);unsigned count=(unsigned)number(cv);if(count>RUFFLE_AVM1_ARRAY_ITEMS)return -1;
    struct ruffle_avm1_value arr=object_value(vm,1,"Array");struct ruffle_avm1_object*o=object_at(vm,arr);if(!o)return -1;
@@ -205,6 +274,20 @@ static int execute_internal(struct ruffle_avm1*vm,const uint8_t*c,size_t n,unsig
    for(unsigned i=0;i<count&&i<RUFFLE_AVM1_CONSTS;i++){const char*s;if(read_cstr(c,end,&p,&s))return -1;vm->constants[vm->constant_count++]=s;}break;}
   case 0x8a:if(len>=3){unsigned skip=u16(c+at);if(skip>0&&skip_actions(c,n,&end,c[at+2]))return -1;}break;
   case 0x8d:if(len>=1){(void)pop(vm);if(c[at]&&skip_actions(c,n,&end,c[at]))return -1;}break;
+  case 0x8e:case 0x9b:{
+   size_t p=at;const char*fname;const char*params[RUFFLE_AVM1_PARAMS];unsigned param_count;
+   if(read_cstr(c,end,&p,&fname)||p+2>end)return -1;
+   param_count=u16(c+p);p+=2;
+   if(op==0x8e){if(p+3>end)return -1;p++;p+=2;}
+   for(unsigned i=0;i<param_count;i++){
+    if(op==0x8e){if(p>=end)return -1;p++;}
+    const char*param;if(read_cstr(c,end,&p,&param))return -1;
+    if(i<RUFFLE_AVM1_PARAMS)params[i]=param;
+   }
+   if(p+2>end)return -1;
+   {uint16_t code_size=u16(c+p);p+=2;if(code_size>end-p)return -1;
+    if(store_function(vm,fname,params,param_count,c+p,code_size))return -1;}
+   break;}
   case 0x96:{
    size_t p=at;while(p<end){uint8_t type=c[p++];struct ruffle_avm1_value x=value(AVM1_UNDEFINED,0,0);
     if(type==0){const char*s;if(read_cstr(c,end,&p,&s))return -1;x=value(AVM1_STRING,0,s);}
