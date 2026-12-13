@@ -169,6 +169,119 @@ static int object_set(struct ruffle_avm2_result *out,avm2_value receiver,const c
     return 0;
 }
 
+
+static avm2_value call_member(struct ruffle_avm2_result *out,avm2_value receiver,
+                              const char *name,avm2_value *args,unsigned argc) {
+    struct ruffle_avm2_object *o=object_at(out,receiver);
+    const char *str=receiver.type==V_STRING?(receiver.string?receiver.string:""):0;
+    if (!name) return vtype(V_UNDEFINED);
+    if (o && o->kind==1) {
+        if (strcmp(name,"push")==0) {
+            for(unsigned i=0;i<argc;i++) {
+                if(o->item_count>=RUFFLE_AVM2_MAX_ITEMS) return vnum(o->item_count);
+                o->items[o->item_count++]=args[i];
+            }
+            return vnum(o->item_count);
+        }
+        if (strcmp(name,"pop")==0)
+            return o->item_count?o->items[--o->item_count]:vtype(V_UNDEFINED);
+        if (strcmp(name,"shift")==0) {
+            avm2_value v=vtype(V_UNDEFINED);
+            if(o->item_count) {
+                v=o->items[0];
+                for(unsigned i=1;i<o->item_count;i++)o->items[i-1]=o->items[i];
+                o->item_count--;
+            }
+            return v;
+        }
+        if (strcmp(name,"reverse")==0) {
+            for(unsigned i=0;i<o->item_count/2;i++) {
+                avm2_value t=o->items[i];
+                o->items[i]=o->items[o->item_count-1-i];
+                o->items[o->item_count-1-i]=t;
+            }
+            return receiver;
+        }
+        if (strcmp(name,"indexOf")==0) {
+            avm2_value needle=argc?args[0]:vtype(V_UNDEFINED);
+            for(unsigned i=0;i<o->item_count;i++)
+                if(equal(o->items[i],needle,0))return vnum(i);
+            return vnum(-1);
+        }
+        if (strcmp(name,"join")==0 || strcmp(name,"toString")==0) {
+            const char *sep=strcmp(name,"join")==0?(argc?to_string(out,args[0]):","):",";
+            size_t ns=strlen(sep),used=0;char tmp[1024];
+            for(unsigned i=0;i<o->item_count;i++) {
+                const char *part=to_string(out,o->items[i]);size_t np=strlen(part);
+                if(i&&used<sizeof(tmp)) {
+                    size_t n=ns<sizeof(tmp)-used?ns:sizeof(tmp)-used;
+                    memcpy(tmp+used,sep,n);used+=n;
+                }
+                if(np>sizeof(tmp)-used)np=sizeof(tmp)-used;
+                memcpy(tmp+used,part,np);used+=np;
+                if(used>=sizeof(tmp))break;
+            }
+            avm2_value v=vtype(V_STRING);v.string=save_string(out,tmp,used);return v;
+        }
+    }
+    if (str) {
+        size_t n=strlen(str);
+        if (strcmp(name,"charAt")==0) {
+            long at=argc?(long)to_number(args[0]):0;
+            avm2_value v=vtype(V_STRING);
+            v.string=(at>=0&&(size_t)at<n)?save_string(out,str+at,1):save_string(out,"",0);
+            return v;
+        }
+        if (strcmp(name,"charCodeAt")==0) {
+            long at=argc?(long)to_number(args[0]):0;
+            return (at>=0&&(size_t)at<n)?vnum((unsigned char)str[at]):vnum(NAN);
+        }
+        if (strcmp(name,"indexOf")==0) {
+            const char *needle=argc?to_string(out,args[0]):"";
+            long at=argc>1?(long)to_number(args[1]):0;
+            if(at<0)at=0;if((size_t)at>n)return vnum(-1);
+            const char *found=strstr(str+(size_t)at,needle);
+            return vnum(found?(double)(found-str):-1);
+        }
+        if (strcmp(name,"substring")==0 || strcmp(name,"substr")==0) {
+            long start=argc?(long)to_number(args[0]):0,end=(long)n;
+            if(start<0)start=strcmp(name,"substr")==0?(long)n+start:0;
+            if(start<0)start=0;if((size_t)start>n)start=(long)n;
+            if(argc>1) {
+                long amount=(long)to_number(args[1]);
+                if(strcmp(name,"substr")==0)end=start+(amount>0?amount:0);
+                else {
+                    end=amount;if(end<0)end=0;if((size_t)end>n)end=(long)n;
+                    if(end<start){long t=start;start=end;end=t;}
+                }
+            }
+            if(end<start)end=start;if((size_t)end>n)end=(long)n;
+            avm2_value v=vtype(V_STRING);v.string=save_string(out,str+(size_t)start,(size_t)(end-start));return v;
+        }
+        if (strcmp(name,"concat")==0) {
+            const char *extra=argc?to_string(out,args[0]):"";size_t m=strlen(extra);
+            char tmp[1024];if(n+m>=sizeof(tmp))return vtype(V_UNDEFINED);
+            memcpy(tmp,str,n);memcpy(tmp+n,extra,m);
+            avm2_value v=vtype(V_STRING);v.string=save_string(out,tmp,n+m);return v;
+        }
+        if (strcmp(name,"toLowerCase")==0 || strcmp(name,"toUpperCase")==0) {
+            char tmp[1024];size_t m=n<sizeof(tmp)?n:sizeof(tmp);
+            for(size_t i=0;i<m;i++) {
+                unsigned char ch=(unsigned char)str[i];
+                if(strcmp(name,"toLowerCase")==0&&ch>='A'&&ch<='Z')ch=(unsigned char)(ch+32);
+                if(strcmp(name,"toUpperCase")==0&&ch>='a'&&ch<='z')ch=(unsigned char)(ch-32);
+                tmp[i]=(char)ch;
+            }
+            avm2_value v=vtype(V_STRING);v.string=save_string(out,tmp,m);return v;
+        }
+    }
+    if(strcmp(name,"toString")==0) {
+        const char *text=to_string(out,receiver);
+        avm2_value v=vtype(V_STRING);v.string=save_string(out,text,strlen(text));return v;
+    }
+    return vtype(V_UNDEFINED);
+}
+
 static int compare(avm2_value a,avm2_value b,unsigned op) {
     double x,y;
     if (a.type==V_STRING && b.type==V_STRING) {
@@ -256,6 +369,16 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             for(unsigned i=index;i>0;i--)array->items[i-1]=stack[--sp];
             array->item_count=(uint16_t)index;
             if(push(stack,&sp,v))return -1;
+            break;
+        }
+        case 0x46: case 0x4f: { /* callproperty / callpropvoid */
+            uint32_t argc;avm2_value args[VM_STACK];const char *name;
+            if(read_u30(m,&pc,&index)||read_u30(m,&pc,&argc)||argc>VM_STACK||sp<argc+1u)return -1;
+            name=multiname_name(abc,index);
+            for(unsigned i=argc;i>0;i--)args[i-1]=stack[--sp];
+            a=stack[--sp];
+            v=call_member(out,a,name,args,argc);
+            if(op==0x46&&push(stack,&sp,v))return -1;
             break;
         }
         case 0x5d: case 0x5e: /* findpropstrict / findproperty */
