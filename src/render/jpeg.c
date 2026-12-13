@@ -29,6 +29,7 @@ int ruffle_jpeg_decode_tag(const uint8_t*t,size_t n,uint16_t code,struct ruffle_
  int width=0,height=0,components=0;const uint8_t*jpeg;size_t jpeg_size,alpha_start=0;
  uint8_t*rgba;size_t count;int alpha_present=(code==35);
  if(!t||!out||!alloc_fn||!free_fn||(code!=21&&code!=35)||n<4)return -1;
+ (void)stbi_eapp_realloc;
  memset(out,0,sizeof(*out));out->id=(uint16_t)(t[0]|((uint16_t)t[1]<<8));
  if(code==21){jpeg=t+2;jpeg_size=n-2;}
  else{
