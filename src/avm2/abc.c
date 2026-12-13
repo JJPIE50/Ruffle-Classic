@@ -136,22 +136,27 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
     }
 
     if (read_u30(&r, &count)) return -1;
+    out->multiname_count = count;
     for (i = 1; i < count; ++i) {
+        uint32_t ns, name_index;
         if (read8(&r, &kind)) return -1;
         switch (kind) {
         case 0x07: case 0x0d:
-            if (read_u30(&r, &x) || read_u30(&r, &x)) return -1;
+            if (read_u30(&r, &ns) || read_u30(&r, &name_index)) return -1;
+            if (i < 64) out->multiname_string[i] = name_index;
             break;
         case 0x0f: case 0x10:
-            if (read_u30(&r, &x)) return -1;
+            if (read_u30(&r, &name_index)) return -1;
+            if (i < 64) out->multiname_string[i] = name_index;
             break;
         case 0x11: case 0x12:
             break;
         case 0x09: case 0x0e:
-            if (read_u30(&r, &x) || read_u30(&r, &x)) return -1;
+            if (read_u30(&r, &name_index) || read_u30(&r, &ns)) return -1;
+            if (i < 64) out->multiname_string[i] = name_index;
             break;
         case 0x1b: case 0x1c:
-            if (read_u30(&r, &x)) return -1;
+            if (read_u30(&r, &ns)) return -1;
             break;
         case 0x1d:
             if (read_u30(&r, &x) || read_u30(&r, &y)) return -1;
