@@ -9,7 +9,9 @@ int main(void){
  ruffle_font_bank_init(&bank);
  assert(ruffle_font_parse_tag(&bank,48,define_font2,sizeof define_font2)==0);
  assert(bank.count==1&&bank.fonts[0].id==1&&bank.fonts[0].glyph_count==1&&bank.fonts[0].codes[0]==65);
+ assert(bank.fonts[0].glyphs[0].data==define_font2+11&&bank.fonts[0].glyphs[0].size==2);
  ruffle_matrix_identity(&m);
+ assert(ruffle_font_render_glyph(&bank,1,0,&fb,&m,0xffff)==0);
  assert(ruffle_text_render_tag(define_text,sizeof define_text,11,&bank,&fb,&m)==0);
  puts("DefineFont2 mapping and DefineText fallback test passed");return 0;
 }

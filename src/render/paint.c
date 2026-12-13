@@ -20,7 +20,7 @@ static uint16_t mix565(uint16_t a,uint16_t b,uint32_t t)
 static uint32_t spread_value(uint32_t t,uint8_t mode)
 {
  if(mode==1u){uint32_t v=t%131070u;return v>65535u?131070u-v:v;}
- if(mode==2u)return t%65536u;
+ if(mode==2u)return t%65535u;
  return t>65535u?65535u:t;
 }
 uint16_t ruffle_gradient_sample(const struct ruffle_gradient*g,int32_t x,int32_t y)
