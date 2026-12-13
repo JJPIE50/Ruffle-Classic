@@ -158,7 +158,7 @@ static int store_assets(struct ruffle_player*p,const uint8_t*d,size_t n,unsigned
   else if(code==14){if(store_sound(p,b,len))p->unsupported_tags++;}
   else if(code==10||code==13||code==48||code==62||code==75){if(ruffle_font_parse_tag(&p->fonts,code,b,len))p->unsupported_tags++;}
   else if(code==11||code==33){if(store_text(p,code,b,len))p->unsupported_tags++;}
-  else if(code==20||code==36){if(store_bitmap(p,code,b,len))p->unsupported_tags++;}
+  else if(code==20||code==36||code==21||code==35){if(store_bitmap(p,code,b,len))p->unsupported_tags++;}
   else if(code==7||code==34){if(store_button(p,code,b,len))p->unsupported_tags++;}
   else if(code==39){int added=store_sprite(p,b,len);if(added<0)p->unsupported_tags++;else if(added>0&&store_assets(p,b+4,len-4,recursion+1))p->unsupported_tags++;}
   else if(code==0)break;
