@@ -52,6 +52,45 @@ static uint16_t blend565(uint16_t a,uint16_t b,unsigned alpha)
  unsigned bl=(ch(a,0,31)*alpha+ch(b,0,31)*inv+127)/255;
  return pack(r,g,bl);
 }
+static void blur_masked_pass(const uint16_t*src,const uint8_t*src_alpha,
+ uint16_t*dst,uint8_t*dst_alpha,unsigned w,unsigned h,unsigned stride,
+ unsigned radius,int horizontal){
+ for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++){
+  unsigned lo=horizontal?((x>radius)?x-radius:0):((y>radius)?y-radius:0);
+  unsigned hi=horizontal?((x+radius<w)?x+radius:w-1):((y+radius<h)?y+radius:h-1);
+  uint64_t ar=0,ag=0,ab=0,aa=0;unsigned count=hi-lo+1u;
+  for(unsigned k=lo;k<=hi;k++){
+   unsigned sx=horizontal?k:x,sy=horizontal?y:k;
+   size_t at=(size_t)sy*stride+sx;
+   unsigned a=src_alpha[at];uint16_t color=src[at];
+   aa+=a;
+   ar+=(uint64_t)ch(color,11,31)*a;
+   ag+=(uint64_t)ch(color,5,63)*a;
+   ab+=(uint64_t)ch(color,0,31)*a;
+  }
+  {
+   size_t out=(size_t)y*w+x;
+   unsigned alpha=(unsigned)((aa+count/2u)/count);
+   dst_alpha[out]=(uint8_t)alpha;
+   if(aa){
+    unsigned r=(unsigned)((ar+aa/2u)/aa);
+    unsigned g=(unsigned)((ag+aa/2u)/aa);
+    unsigned b=(unsigned)((ab+aa/2u)/aa);
+    dst[out]=pack(r,g,b);
+   }else dst[out]=0;
+  }
+ }
+}
+int ruffle_effects_blur_masked(uint16_t*p,uint8_t*a,unsigned w,unsigned h,unsigned stride,
+ uint16_t*tmp,uint8_t*atmp,size_t cap,unsigned rx,unsigned ry){
+ if(!p||!a||!tmp||!atmp||!w||!h||stride<w||cap<(size_t)w*h||
+    rx>12u||ry>12u||(rx==0u&&ry==0u))return -1;
+ if(rx){blur_masked_pass(p,a,tmp,atmp,w,h,stride,rx,1);
+  for(unsigned y=0;y<h;y++){memcpy(p+(size_t)y*stride,tmp+(size_t)y*w,w*sizeof(uint16_t));memcpy(a+(size_t)y*stride,atmp+(size_t)y*w,w);}}
+ if(ry){blur_masked_pass(p,a,tmp,atmp,w,h,stride,ry,0);
+  for(unsigned y=0;y<h;y++){memcpy(p+(size_t)y*stride,tmp+(size_t)y*w,w*sizeof(uint16_t));memcpy(a+(size_t)y*stride,atmp+(size_t)y*w,w);}}
+ return 0;
+}
 int ruffle_effects_mask_blit(const struct eapp_framebuffer*fb,const uint16_t*s,const uint8_t*m,
  unsigned w,unsigned h,unsigned ss,unsigned ms,int dx,int dy)
 {
