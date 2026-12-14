@@ -63,8 +63,15 @@ static size_t make_place(uint8_t*out){
  memset(&w,0,sizeof w);
  byte(&w,0x16);byte(&w,0x01);word(&w,1);word(&w,1);
  byte(&w,0);word(&w,32768);
- byte(&w,2);byte(&w,1);
+ byte(&w,4);byte(&w,1);
  dword(&w,0x40800000u);dword(&w,0x40800000u);byte(&w,8);
+ byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,128);
+ dword(&w,0x40800000u);dword(&w,0x40800000u);
+ dword(&w,0);dword(&w,0x40800000u);
+ word(&w,0x0100);byte(&w,12);
+ byte(&w,2);byte(&w,0);byte(&w,255);byte(&w,0);byte(&w,128);
+ dword(&w,0x40800000u);dword(&w,0x40800000u);
+ word(&w,0x0100);byte(&w,12);
  byte(&w,6);
  for(unsigned i=0;i<20;i++)dword(&w,identity[i]);
  memcpy(out,w.data,w.bit>>3);return w.bit>>3;
@@ -91,14 +98,19 @@ int main(void){
  assert(player.morph_count==1&&player.morphs[0].id==1);
  assert(player.object_count==1&&player.objects[0].id==1);
  assert(player.objects[0].ratio==32768);
- assert(player.objects[0].filter_count==2);
+ assert(player.objects[0].filter_count==4);
  assert(player.objects[0].filters[0].kind==1&&
         player.objects[0].filters[0].radius_x==1&&
         player.objects[0].filters[0].radius_y==1);
- assert(player.objects[0].filters[1].kind==6&&
-        player.objects[0].filters[1].matrix[0]==256&&
-        player.objects[0].filters[1].matrix[5]==256&&
-        player.objects[0].filters[1].matrix[10]==256);
+ assert(player.objects[0].filters[1].kind==0&&
+        player.objects[0].filters[1].opacity==128&&
+        player.objects[0].filters[1].offset_x_twips!=0);
+ assert(player.objects[0].filters[2].kind==2&&
+        player.objects[0].filters[2].opacity==128);
+ assert(player.objects[0].filters[3].kind==6&&
+        player.objects[0].filters[3].matrix[0]==256&&
+        player.objects[0].filters[3].matrix[5]==256&&
+        player.objects[0].filters[3].matrix[10]==256);
  memset(pixels,0,sizeof pixels);ruffle_player_render(&player,&fb);
  {
   unsigned drawn=0,interpolated=0;
@@ -109,6 +121,6 @@ int main(void){
   assert(drawn>20u&&interpolated>20u);
  }
  ruffle_player_destroy(&player);
- puts("SWF MorphShape, PlaceObject3 blur/color-matrix parsing, ratio and filtered rendering passed");
+ puts("SWF MorphShape, PlaceObject3 blur/drop-shadow/glow/color-matrix filters and rendering passed");
  return 0;
 }
