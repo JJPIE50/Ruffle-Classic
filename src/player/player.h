@@ -6,11 +6,13 @@
 #include "../runtime/timeline.h"
 #include "../render/render.h"
 #include "../render/bitmap.h"
+#include "../render/morph.h"
 #include "../text/font.h"
 #include "../avm1/avm1.h"
 #include "../avm2/abc.h"
 #include "../audio/swf_stream.h"
 #define RUFFLE_PLAYER_MAX_SHAPES 64
+#define RUFFLE_PLAYER_MAX_MORPHS 16
 #define RUFFLE_PLAYER_MAX_OBJECTS 48
 #define RUFFLE_PLAYER_MAX_SOUNDS 24
 #define RUFFLE_PLAYER_MAX_TEXTS 32
@@ -21,6 +23,7 @@
 #define RUFFLE_BUTTON_MAX_ACTIONS 8
 #define RUFFLE_PLAYER_MAX_FRAMES 256
 struct ruffle_shape_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
+struct ruffle_morph_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_sound_ref { uint16_t id; uint8_t *pcm; size_t bytes; struct eapp_sound *handle; };
 struct ruffle_text_ref { uint16_t id, tag_code; const uint8_t *data; size_t size; };
 struct ruffle_sprite_ref { uint16_t id, frame_count; const uint8_t *data; size_t size; };
@@ -34,7 +37,7 @@ struct ruffle_button_ref {
 #define RUFFLE_CLIP_MAX_ACTIONS 12
 struct ruffle_clip_action { uint32_t events, size; const uint8_t *code; uint8_t key_code; };
 struct ruffle_display_object {
- uint16_t id, depth, clip_depth;
+ uint16_t id, depth, clip_depth, ratio;
  struct ruffle_matrix matrix;
  struct ruffle_clip_action clip_actions[RUFFLE_CLIP_MAX_ACTIONS];
  uint8_t clip_action_count, load_fired, pointer_over, pointer_down;
@@ -54,6 +57,7 @@ struct ruffle_player {
  uint32_t stream_sample_rate;
  uint8_t stream_channels;
  struct ruffle_shape_ref shapes[RUFFLE_PLAYER_MAX_SHAPES];
+ struct ruffle_morph_ref morphs[RUFFLE_PLAYER_MAX_MORPHS];
  struct ruffle_text_ref texts[RUFFLE_PLAYER_MAX_TEXTS];
  struct ruffle_font_bank fonts;
  struct ruffle_sound_ref sounds[RUFFLE_PLAYER_MAX_SOUNDS];
@@ -62,7 +66,7 @@ struct ruffle_player {
  struct ruffle_button_ref buttons[RUFFLE_PLAYER_MAX_BUTTONS];
  struct ruffle_display_object objects[RUFFLE_PLAYER_MAX_OBJECTS];
  struct ruffle_frame_range frames[RUFFLE_PLAYER_MAX_FRAMES];
- uint16_t shape_count, text_count, sound_count, bitmap_count, sprite_count, button_count;
+ uint16_t shape_count, morph_count, text_count, sound_count, bitmap_count, sprite_count, button_count;
  unsigned object_count;
  uint16_t frame_count, applied_frame;
  uint16_t background, pointer_x, pointer_y, screen_width, screen_height;

@@ -103,6 +103,13 @@ static int store_shape(struct ruffle_player*p,uint16_t code,const uint8_t*b,size
  if(p->shape_count>=RUFFLE_PLAYER_MAX_SHAPES)return -1;
  p->shapes[p->shape_count].id=id;p->shapes[p->shape_count].tag_code=code;p->shapes[p->shape_count].data=b;p->shapes[p->shape_count].size=n;p->shape_count++;return 0;
 }
+static int store_morph(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
+ uint16_t id;if(n<2)return -1;id=(uint16_t)(b[0]|((uint16_t)b[1]<<8));
+ for(unsigned i=0;i<p->morph_count;i++)if(p->morphs[i].id==id){p->morphs[i].tag_code=code;p->morphs[i].data=b;p->morphs[i].size=n;return 0;}
+ if(p->morph_count>=RUFFLE_PLAYER_MAX_MORPHS)return -1;
+ p->morphs[p->morph_count].id=id;p->morphs[p->morph_count].tag_code=code;
+ p->morphs[p->morph_count].data=b;p->morphs[p->morph_count].size=n;p->morph_count++;return 0;
+}
 static int store_bitmap(struct ruffle_player*p,uint16_t code,const uint8_t*b,size_t n){
  struct ruffle_bitmap bm;int rc;if(n<7)return -1;for(unsigned i=0;i<p->bitmap_count;i++)if(p->bitmaps[i].id==(uint16_t)(b[0]|((uint16_t)b[1]<<8)))return 0;
  if(p->bitmap_count>=RUFFLE_PLAYER_MAX_BITMAPS)return -1;
@@ -157,6 +164,7 @@ static int store_assets(struct ruffle_player*p,const uint8_t*d,size_t n,unsigned
  size_t pos=0;if(recursion>8)return -1;
  while(pos<n){uint16_t code;const uint8_t*b;size_t len;if(tag_record(d,n,&pos,&code,&b,&len,0))return -1;
   if(code==2||code==22||code==32||code==83){if(store_shape(p,code,b,len))p->unsupported_tags++;}
+  else if(code==46||code==84){if(store_morph(p,code,b,len))p->unsupported_tags++;}
   else if(code==14){if(store_sound(p,b,len))p->unsupported_tags++;}
   else if(code==10||code==13||code==48||code==62||code==75){if(ruffle_font_parse_tag(&p->fonts,code,b,len))p->unsupported_tags++;}
   else if(code==11||code==33){if(store_text(p,code,b,len))p->unsupported_tags++;}
@@ -215,7 +223,7 @@ static int place2_list(struct ruffle_display_object*objects,unsigned*count,unsig
  o=list_put(objects,count,cap,depth);if(!o)return -1;if(flags&2u){if(o->id!=id)o->load_fired=0;o->id=id;}
  if((flags&4u)&&parse_matrix(&r,&o->matrix))return -1;
  if((flags&8u)&&skip_cxform(&r,1))return -1;
- if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;}
+ if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;o->ratio=ratio;}
  if(flags&32u&&rd_cstr(&r))return -1;
  if(flags&64u){uint16_t clip;if(rd16(&r,&clip))return -1;o->clip_depth=clip;}
  if(flags&128u){if(parse_clip_actions(&r,version,o))return -1;}
@@ -257,7 +265,7 @@ static int place3_list(struct ruffle_display_object*objects,unsigned*count,unsig
  o=list_put(objects,count,cap,depth);if(!o)return -1;if(flags&2u)o->id=id;
  if((flags&4u)&&parse_matrix(&r,&o->matrix))return -1;
  if((flags&8u)&&skip_cxform(&r,1))return -1;
- if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;}
+ if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;o->ratio=ratio;}
  if(flags&32u&&rd_cstr(&r))return -1;
  if(flags&64u){uint16_t clip_depth;if(rd16(&r,&clip_depth))return -1;o->clip_depth=clip_depth;}
  if((flags2&1u)&&skip_filter_list(&r))return -1;
@@ -471,6 +479,11 @@ static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*
 }
 static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame){
  struct ruffle_matrix final;compose(parent,&o->matrix,&final);
+ for(unsigned m=0;m<p->morph_count;m++)if(p->morphs[m].id==o->id){
+  (void)ruffle_morph_render_tag(p->morphs[m].data,p->morphs[m].size,
+                                p->morphs[m].tag_code,o->ratio,fb,&final);
+  return;
+ }
  for(unsigned s=0;s<p->shape_count;s++)if(p->shapes[s].id==o->id){(void)ruffle_shape_render_tag_assets(p->shapes[s].data,p->shapes[s].size,p->shapes[s].tag_code,p->bitmaps,p->bitmap_count,fb,&final);return;}
  for(unsigned b=0;b<p->bitmap_count;b++)if(p->bitmaps[b].id==o->id){ruffle_bitmap_render(&p->bitmaps[b],fb,&final);return;}
  for(unsigned t=0;t<p->text_count;t++)if(p->texts[t].id==o->id){(void)ruffle_text_render_tag(p->texts[t].data,p->texts[t].size,p->texts[t].tag_code,&p->fonts,fb,&final);return;}
