@@ -7,6 +7,7 @@
 #include "../render/render.h"
 #include "../render/bitmap.h"
 #include "../render/morph.h"
+#include "../render/effects.h"
 #include "../text/font.h"
 #include "../avm1/avm1.h"
 #include "../avm2/abc.h"
@@ -36,11 +37,17 @@ struct ruffle_button_ref {
 };
 #define RUFFLE_CLIP_MAX_ACTIONS 12
 struct ruffle_clip_action { uint32_t events, size; const uint8_t *code; uint8_t key_code; };
+#define RUFFLE_OBJECT_MAX_FILTERS 6
+struct ruffle_object_filter {
+ uint8_t kind, radius_x, radius_y;
+ int16_t matrix[12];
+};
 struct ruffle_display_object {
  uint16_t id, depth, clip_depth, ratio;
  struct ruffle_matrix matrix;
  struct ruffle_clip_action clip_actions[RUFFLE_CLIP_MAX_ACTIONS];
- uint8_t clip_action_count, load_fired, pointer_over, pointer_down;
+ uint8_t clip_action_count, load_fired, pointer_over, pointer_down, filter_count;
+ struct ruffle_object_filter filters[RUFFLE_OBJECT_MAX_FILTERS];
 };
 struct ruffle_frame_range { size_t start, end; };
 struct ruffle_player {

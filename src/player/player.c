@@ -234,31 +234,72 @@ static int place2_list(struct ruffle_display_object*objects,unsigned*count,unsig
 static int skip_filter_bytes(struct bit_reader*r,size_t count){
  uint8_t v;for(size_t i=0;i<count;i++)if(rd8(r,&v))return -1;return 0;
 }
-static int skip_filter_list(struct bit_reader*r){
+static float read_float32(struct bit_reader*r,int*error){
+ uint32_t bits_value;union{uint32_t u;float f;}v;
+ if(rd32(r,&bits_value)){*error=1;return 0.0f;}
+ v.u=bits_value;return v.f;
+}
+static int16_t fixed_8_8(float x){
+ if(x>127.996f)x=127.996f;if(x< -128.0f)x= -128.0f;
+ return (int16_t)(x*256.0f+(x>=0.0f?0.5f:-0.5f));
+}
+static unsigned blur_radius(float amount){
+ unsigned radius;
+ if(!(amount>0.0f))return 0;
+ radius=(unsigned)(amount/4.0f+0.999f);
+ return radius>12u?12u:radius;
+}
+static int read_filter_list(struct bit_reader*r,struct ruffle_display_object*o){
  uint8_t count,id;if(rd8(r,&count))return -1;
  for(unsigned i=0;i<count;i++){
   size_t bytes=0;uint8_t colors,columns,rows;
   if(rd8(r,&id))return -1;
+  if(id==1u){
+   int error=0;float bx=read_float32(r,&error),by=read_float32(r,&error);uint8_t flags;
+   if(error||rd8(r,&flags))return -1;
+   if(o&&o->filter_count<RUFFLE_OBJECT_MAX_FILTERS){
+    struct ruffle_object_filter*f=&o->filters[o->filter_count++];
+    memset(f,0,sizeof(*f));f->kind=1;f->radius_x=(uint8_t)blur_radius(bx);f->radius_y=(uint8_t)blur_radius(by);
+   }
+   (void)flags;continue;
+  }
+  if(id==6u){
+   float values[20];
+   for(unsigned j=0;j<20;j++){
+    int error=0;values[j]=read_float32(r,&error);if(error)return -1;
+   }
+   if(o&&o->filter_count<RUFFLE_OBJECT_MAX_FILTERS){
+    struct ruffle_object_filter*f=&o->filters[o->filter_count++];
+    memset(f,0,sizeof(*f));f->kind=6;
+    for(unsigned row=0;row<3;row++){
+     f->matrix[row*4u]=fixed_8_8(values[row*5u]);
+     f->matrix[row*4u+1u]=fixed_8_8(values[row*5u+1u]);
+     f->matrix[row*4u+2u]=fixed_8_8(values[row*5u+2u]);
+     f->matrix[row*4u+3u]=fixed_8_8(values[row*5u+3u]+values[row*5u+4u]/255.0f);
+    }
+   }
+   continue;
+  }
   switch(id){
    case 0:bytes=23;break; /* DropShadowFilter */
-   case 1:bytes=9;break;  /* BlurFilter */
+   case 1:bytes=9;break;
    case 2:bytes=15;break; /* GlowFilter */
    case 3:bytes=27;break; /* BevelFilter */
-   case 4:case 7: /* GradientGlowFilter / GradientBevelFilter */
+   case 4:case 7:
     if(rd8(r,&colors)||skip_filter_bytes(r,(size_t)colors*5u+19u))return -1;
     continue;
-   case 5: /* ConvolutionFilter */
+   case 5:
     if(rd8(r,&columns)||rd8(r,&rows))return -1;
     if((size_t)columns*rows>256u)return -1;
     bytes=8u+(size_t)columns*rows*4u+5u;
     break;
-   case 6:bytes=80;break; /* ColorMatrixFilter */
    default:return -1;
   }
   if(skip_filter_bytes(r,bytes))return -1;
  }
  return 0;
 }
+static int skip_filter_list(struct bit_reader*r){return read_filter_list(r,0);}
 static int place3_list(struct ruffle_display_object*objects,unsigned*count,unsigned cap,const uint8_t*b,size_t n,uint8_t version){
  struct bit_reader r;uint8_t flags,flags2;uint16_t depth,id=0;struct ruffle_display_object*o;
  r.p=b;r.n=n;r.bit=0;if(rd8(&r,&flags)||rd8(&r,&flags2)||rd16(&r,&depth))return -1;
@@ -270,7 +311,7 @@ static int place3_list(struct ruffle_display_object*objects,unsigned*count,unsig
  if(flags&16u){uint16_t ratio;if(rd16(&r,&ratio))return -1;o->ratio=ratio;}
  if(flags&32u&&rd_cstr(&r))return -1;
  if(flags&64u){uint16_t clip_depth;if(rd16(&r,&clip_depth))return -1;o->clip_depth=clip_depth;}
- if((flags2&1u)&&skip_filter_list(&r))return -1;
+ if((flags2&1u)&&read_filter_list(&r,o))return -1;
  if(flags2&2u){uint8_t blend;if(rd8(&r,&blend))return -1;}
  if(flags2&4u){uint8_t cache;if(rd8(&r,&cache))return -1;}
  if(flags&128u){if(parse_clip_actions(&r,version,o))return -1;}
