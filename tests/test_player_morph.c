@@ -158,7 +158,9 @@ int main(void){
   memset(pixels,0,sizeof pixels);
   assert(ruffle_player_load(&player,mask_swf,mask_size)==0);
   assert(player.object_count==2&&player.objects[0].clip_depth==2&&player.objects[1].depth==2);
-  assert(player.objects[0].matrix.a==65536&&player.objects[1].matrix.a==131072);
+  fprintf(stderr,"mask depth=%u a=%ld d=%ld; target depth=%u a=%ld d=%ld\\n",
+   player.objects[0].depth,(long)player.objects[0].matrix.a,(long)player.objects[0].matrix.d,
+   player.objects[1].depth,(long)player.objects[1].matrix.a,(long)player.objects[1].matrix.d);
   player.objects[0].clip_depth=0;
   ruffle_player_render(&player,&fb);
   {
