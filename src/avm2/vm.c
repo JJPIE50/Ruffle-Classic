@@ -19,11 +19,11 @@ enum {
  BI_MATH_RANDOM, BI_MATH_SIN, BI_MATH_COS, BI_MATH_TAN,
  BI_MATH_ATAN2, BI_MATH_LOG, BI_MATH_EXP
 };
-static avm2_value vbuiltin(unsigned id){avm2_value v=vtype(V_BUILTIN);v.number=(double)id;return v;}
 
 static avm2_value vtype(uint8_t t) { avm2_value v; v.type=t; v.number=0; v.string=0; return v; }
 static avm2_value vnum(double n) { avm2_value v=vtype(V_NUMBER); v.number=n; return v; }
 static avm2_value vbool(int b) { avm2_value v=vtype(V_BOOLEAN); v.number=b?1:0; return v; }
+static avm2_value vbuiltin(unsigned id){avm2_value v=vtype(V_BUILTIN);v.number=(double)id;return v;}
 static int truth(avm2_value v) {
     if (v.type==V_UNDEFINED || v.type==V_NULL) return 0;
     if (v.type==V_STRING) return v.string && v.string[0] != 0;
