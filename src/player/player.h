@@ -45,6 +45,8 @@ struct ruffle_player {
  struct ruffle_timeline timeline;
  struct ruffle_avm1 avm1;
  struct ruffle_abc_info abc;
+ struct ruffle_avm2_result avm2;
+ uint8_t avm2_initialized;
  struct ruffle_shape_ref shapes[RUFFLE_PLAYER_MAX_SHAPES];
  struct ruffle_text_ref texts[RUFFLE_PLAYER_MAX_TEXTS];
  struct ruffle_font_bank fonts;

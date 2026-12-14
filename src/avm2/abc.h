@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #define RUFFLE_ABC_MAX_METHODS 64
+#define RUFFLE_ABC_MAX_SCRIPTS 64
 #define RUFFLE_ABC_MAX_STRINGS 64
 #define RUFFLE_ABC_STRING_BYTES 128
 #define RUFFLE_AVM2_MAX_OBJECTS 12
@@ -33,11 +34,13 @@ struct ruffle_abc_info {
  double doubles[64];
  char strings[RUFFLE_ABC_MAX_STRINGS][RUFFLE_ABC_STRING_BYTES];
  uint32_t multiname_string[64];
+ uint32_t script_init[RUFFLE_ABC_MAX_SCRIPTS];
  uint16_t method_param_count[RUFFLE_ABC_MAX_METHODS];
  struct ruffle_abc_method methods[RUFFLE_ABC_MAX_METHODS];
  uint32_t body_count;
 };
 int ruffle_abc_parse(const uint8_t *data,size_t size,struct ruffle_abc_info *out);
 int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,struct ruffle_avm2_result *result);
+int ruffle_avm2_execute_scripts(const struct ruffle_abc_info *abc,struct ruffle_avm2_result *result);
 int ruffle_avm2_execute_numeric(const struct ruffle_abc_info *abc,uint32_t method,double *result);
 #endif

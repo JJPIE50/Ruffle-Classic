@@ -9,7 +9,7 @@
 #define VM_STACK 96u
 #define VM_LOCALS 48u
 #define VM_BUDGET 50000u
-enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT };
+enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT, V_FUNCTION };
 typedef struct ruffle_avm2_value avm2_value;
 
 static avm2_value vtype(uint8_t t) { avm2_value v; v.type=t; v.number=0; v.string=0; return v; }
@@ -282,6 +282,10 @@ static avm2_value call_member(struct ruffle_avm2_result *out,avm2_value receiver
     return vtype(V_UNDEFINED);
 }
 
+static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t method,
+                                 struct ruffle_avm2_result *out,avm2_value global,
+                                 avm2_value receiver,const avm2_value *args,
+                                 unsigned argc,unsigned depth,avm2_value *returned);
 static int compare(avm2_value a,avm2_value b,unsigned op) {
     double x,y;
     if (a.type==V_STRING && b.type==V_STRING) {
@@ -301,18 +305,21 @@ static int compare(avm2_value a,avm2_value b,unsigned op) {
     return x>=y;
 }
 
-int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
-                        struct ruffle_avm2_result *out) {
+static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t method,
+                                 struct ruffle_avm2_result *out,avm2_value global,
+                                 avm2_value receiver,const avm2_value *args,
+                                 unsigned argc,unsigned depth,avm2_value *returned) {
     const struct ruffle_abc_method *m;
     avm2_value stack[VM_STACK],locals[VM_LOCALS],scopes[16],global;
     unsigned sp=0,steps=0,scope_count=0;
     size_t pc=0;
-    if (!abc || !out || method>=RUFFLE_ABC_MAX_METHODS) return -1;
-    memset(out,0,sizeof(*out));
-    global=object_new(out,0);
+    if (!abc || !out || !returned || method>=RUFFLE_ABC_MAX_METHODS ||
+        depth>16u || argc>VM_LOCALS-1u) return -1;
     m=&abc->methods[method];
-    if (!m->code || m->local_count>VM_LOCALS) return -1;
+    if (!m->code || m->local_count>VM_LOCALS || m->local_count<argc+1u) return -1;
     for (unsigned i=0;i<VM_LOCALS;i++) locals[i]=vtype(V_UNDEFINED);
+    locals[0]=receiver;
+    for (unsigned i=0;i<argc;i++) locals[i+1u]=args[i];
     while (pc<m->code_length && steps++<VM_BUDGET) {
         size_t opcode_pc=pc;
         uint8_t op=m->code[pc++];
@@ -342,6 +349,38 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             v=vtype(V_STRING); v.string=abc->strings[index];
             if (push(stack,&sp,v)) return -1;
             break;
+        case 0x40: /* newfunction */
+            if(read_u30(m,&pc,&index) || index>=abc->method_count || index>=RUFFLE_ABC_MAX_METHODS)return -1;
+            v=vtype(V_FUNCTION);v.number=(double)index;
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0x41: { /* call: receiver, function, arguments */
+            uint32_t argc_call;avm2_value call_args[VM_LOCALS],fn,call_result,call_this;
+            int rc;
+            if(read_u30(m,&pc,&argc_call)||argc_call>VM_LOCALS-1u||sp<argc_call+2u)return -1;
+            for(unsigned i=argc_call;i>0;i--)call_args[i-1u]=stack[--sp];
+            fn=stack[--sp];call_this=stack[--sp];
+            if(fn.type!=V_FUNCTION||fn.number<0||(uint32_t)fn.number>=abc->method_count)return -1;
+            rc=avm2_execute_internal(abc,(uint32_t)fn.number,out,global,call_this,
+                                     call_args,argc_call,depth+1u,&call_result);
+            if(rc)return rc;
+            if(push(stack,&sp,call_result))return -1;
+            break;
+        }
+        case 0x44: { /* callstatic: receiver followed by arguments */
+            uint32_t target,argc_call;avm2_value call_args[VM_LOCALS],call_result,call_this;
+            int rc;
+            if(read_u30(m,&pc,&target)||read_u30(m,&pc,&argc_call)||
+               argc_call>VM_LOCALS-1u||sp<argc_call+1u||target>=abc->method_count||
+               target>=RUFFLE_ABC_MAX_METHODS)return -1;
+            for(unsigned i=argc_call;i>0;i--)call_args[i-1u]=stack[--sp];
+            call_this=stack[--sp];
+            rc=avm2_execute_internal(abc,target,out,global,call_this,
+                                     call_args,argc_call,depth+1u,&call_result);
+            if(rc)return rc;
+            if(push(stack,&sp,call_result))return -1;
+            break;
+        }
         case 0x30: case 0x1c: /* pushscope / pushwith */
             if(!sp || scope_count>=16)return -1;
             scopes[scope_count++]=stack[--sp];
@@ -377,7 +416,19 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             name=multiname_name(abc,index);
             for(unsigned i=argc;i>0;i--)args[i-1]=stack[--sp];
             a=stack[--sp];
-            v=call_member(out,a,name,args,argc);
+            {
+                avm2_value member=object_get(out,a,name);
+                if(member.type==V_FUNCTION && member.number>=0 &&
+                   (uint32_t)member.number<abc->method_count) {
+                    avm2_value call_result;
+                    int rc=avm2_execute_internal(abc,(uint32_t)member.number,out,global,a,
+                                                 args,argc,depth+1u,&call_result);
+                    if(rc)return rc;
+                    v=call_result;
+                } else {
+                    v=call_member(out,a,name,args,argc);
+                }
+            }
             if(op==0x46&&push(stack,&sp,v))return -1;
             break;
         }
@@ -573,10 +624,41 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
             if(target<0||(size_t)target>m->code_length)return -1;
             pc=(size_t)target;break;
         }
-        case 0x47: out->value=vtype(V_UNDEFINED); return 0;
-        case 0x48: if(!sp)return -1;out->value=stack[--sp];return 0;
+        case 0x47: *returned=vtype(V_UNDEFINED); return 0;
+        case 0x48: if(!sp)return -1;*returned=stack[--sp];return 0;
         default: return -2; /* Object model, multinames, calls and host APIs are not yet implemented. */
         }
     }
-    return steps>=VM_BUDGET?-3:-1;
+    if(steps>=VM_BUDGET)return -3;
+    *returned=vtype(V_UNDEFINED);
+    return 0;
+}
+int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
+                        struct ruffle_avm2_result *out) {
+    avm2_value global,result,receiver=vtype(V_UNDEFINED);
+    if(!abc||!out)return -1;
+    memset(out,0,sizeof(*out));
+    global=object_new(out,0);
+    if(global.type!=V_OBJECT)return -1;
+    if(avm2_execute_internal(abc,method,out,global,receiver,0,0,0,&result))return -1;
+    out->value=result;
+    return 0;
+}
+int ruffle_avm2_execute_scripts(const struct ruffle_abc_info *abc,
+                                struct ruffle_avm2_result *out) {
+    avm2_value global,result=vtype(V_UNDEFINED),receiver=vtype(V_UNDEFINED);
+    uint32_t count;
+    if(!abc||!out)return -1;
+    memset(out,0,sizeof(*out));
+    global=object_new(out,0);
+    if(global.type!=V_OBJECT)return -1;
+    count=abc->script_count<RUFFLE_ABC_MAX_SCRIPTS?abc->script_count:RUFFLE_ABC_MAX_SCRIPTS;
+    for(uint32_t i=0;i<count;i++) {
+        uint32_t method=abc->script_init[i];
+        if(method>=abc->method_count||method>=RUFFLE_ABC_MAX_METHODS)return -1;
+        if(!abc->methods[method].code)continue;
+        if(avm2_execute_internal(abc,method,out,global,receiver,0,0,0,&result))return -1;
+    }
+    out->value=result;
+    return 0;
 }

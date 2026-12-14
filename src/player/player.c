@@ -319,6 +319,10 @@ void ruffle_player_destroy(struct ruffle_player*p){
 int ruffle_player_load(struct ruffle_player*p,const uint8_t*d,size_t n){
  if(!p||!d||n<8)return -1;memset(p,0,sizeof(*p));p->data=d;p->size=n;p->background=0;
  if(ruffle_swf_parse(d,n,&p->movie)||make_frame_ranges(p)){ruffle_player_destroy(p);return -1;}
+ if(p->has_abc && p->abc.script_count) {
+  if(ruffle_avm2_execute_scripts(&p->abc,&p->avm2)==0)p->avm2_initialized=1;
+  else p->unsupported_tags++;
+ }
  ruffle_timeline_init(&p->timeline,p->movie.frame_count,p->movie.frame_rate_8_8);ruffle_avm1_init(&p->avm1);p->avm1.playing=1;p->applied_frame=0xffff;p->loaded=1;ruffle_player_seek(p,0);return 0;
 }
 void ruffle_player_seek(struct ruffle_player*p,uint16_t frame){

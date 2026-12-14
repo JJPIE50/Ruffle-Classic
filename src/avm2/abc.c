@@ -204,8 +204,10 @@ int ruffle_abc_parse(const uint8_t *data, size_t size, struct ruffle_abc_info *o
         if (read_u30(&r, &x) || read_traits(&r)) return -1;
 
     if (read_u30(&r, &out->script_count)) return -1;
-    for (i = 0; i < out->script_count; ++i)
+    for (i = 0; i < out->script_count; ++i) {
         if (read_u30(&r, &x) || read_traits(&r)) return -1;
+        if (i < RUFFLE_ABC_MAX_SCRIPTS) out->script_init[i] = x;
+    }
 
     if (read_u30(&r, &out->body_count)) return -1;
     for (i = 0; i < out->body_count; ++i) {

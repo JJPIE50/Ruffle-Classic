@@ -73,5 +73,38 @@ int main(void)
   assert(ruffle_avm2_execute(&info,1,&value)==0);
   assert(value.value.type==3&&value.value.number==3);
  }
- puts("ABC parser and AVM2 scalar, object, array, property and method tests passed");return 0;
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t callee[]={0xd1,0x24,1,0xa0,0x48};
+  static const uint8_t caller[]={0x20,0x24,3,0x44,1,1,0x48};
+  info.methods[1].code=callee;info.methods[1].code_length=sizeof callee;info.methods[1].local_count=2;
+  info.method_count=2;info.method_param_count[1]=1;
+  info.methods[0].code=caller;info.methods[0].code_length=sizeof caller;info.methods[0].local_count=1;
+  assert(ruffle_avm2_execute(&info,0,&value)==0);
+  assert(value.value.type==3&&value.value.number==4);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t callee[]={0xd1,0x24,2,0xa2,0x48};
+  static const uint8_t caller[]={0x20,0x40,1,0x24,6,0x41,1,0x48};
+  info.methods[1].code=callee;info.methods[1].code_length=sizeof callee;info.methods[1].local_count=2;
+  info.method_count=2;info.method_param_count[1]=1;
+  info.methods[0].code=caller;info.methods[0].code_length=sizeof caller;info.methods[0].local_count=1;
+  assert(ruffle_avm2_execute(&info,0,&value)==0);
+  assert(value.value.type==3&&value.value.number==12);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t init_script[]={0x64,0x2c,0x01,0x24,7,0x68,0x01,0x47};
+  info.string_count=2;strcpy(info.strings[1],"booted");
+  info.multiname_count=2;info.multiname_string[1]=1;
+  info.method_count=2;info.methods[1].code=init_script;
+  info.methods[1].code_length=sizeof init_script;info.methods[1].local_count=1;
+  info.script_count=1;info.script_init[0]=1;
+  assert(ruffle_avm2_execute_scripts(&info,&value)==0);
+  assert(value.object_count==1&&value.objects[0].property_count==1);
+  assert(strcmp(value.objects[0].properties[0].name,"booted")==0);
+  assert(value.objects[0].properties[0].value.number==7);
+ }
+ puts("ABC parser and AVM2 value/object/call/script initializer tests passed");return 0;
 }
