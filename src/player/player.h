@@ -9,6 +9,7 @@
 #include "../text/font.h"
 #include "../avm1/avm1.h"
 #include "../avm2/abc.h"
+#include "../audio/swf_stream.h"
 #define RUFFLE_PLAYER_MAX_SHAPES 64
 #define RUFFLE_PLAYER_MAX_OBJECTS 48
 #define RUFFLE_PLAYER_MAX_SOUNDS 24
@@ -47,6 +48,11 @@ struct ruffle_player {
  struct ruffle_abc_info abc;
  struct ruffle_avm2_result avm2;
  uint8_t avm2_initialized;
+ struct eapp_sound *stream_sound;
+ int16_t *stream_pcm;
+ size_t stream_pcm_bytes;
+ uint32_t stream_sample_rate;
+ uint8_t stream_channels;
  struct ruffle_shape_ref shapes[RUFFLE_PLAYER_MAX_SHAPES];
  struct ruffle_text_ref texts[RUFFLE_PLAYER_MAX_TEXTS];
  struct ruffle_font_bank fonts;

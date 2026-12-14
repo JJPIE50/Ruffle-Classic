@@ -40,5 +40,19 @@ int main(void){
   assert(ruffle_player_click(&p)==1);
   assert(p.avm1.stopped);ruffle_player_destroy(&p);
  }
- puts("Player root, nested sprite, sound, and button activation tests passed");return 0;
+ {
+  const uint8_t stream_swf[]={
+   'F','W','S',6,30,0,0,0,0x08,0x00,0x00,0x0c,1,0,
+   0x84,0x04,0,0x36,2,0,
+   0xc4,0x04,0,0,0x00,0x80,0xff,0x7f,
+   0x40,0,0,0
+  };
+  test_sound_play_count=0;
+  assert(ruffle_player_load(&p,stream_swf,sizeof stream_swf)==0);
+  assert(p.stream_sound!=0&&p.stream_pcm!=0&&p.stream_pcm_bytes==4);
+  assert(p.stream_sample_rate==11025&&p.stream_channels==1);
+  assert(test_sound_play_count==1);
+  ruffle_player_destroy(&p);
+ }
+ puts("Player root, nested sprite, static sound, streamed PCM audio and button activation tests passed");return 0;
 }

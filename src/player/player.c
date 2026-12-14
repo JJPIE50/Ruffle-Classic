@@ -310,8 +310,84 @@ static int make_frame_ranges(struct ruffle_player*p){
  p->movie.sprite_count=p->sprite_count;p->movie.bitmap_count=p->bitmap_count;p->movie.text_count=p->text_count;p->movie.sound_count=p->sound_count;
  (void)frame_rate;return p->frame_count?0:-1;
 }
+#define RUFFLE_STREAM_PCM_MAX_BYTES (2u*1024u*1024u)
+#define RUFFLE_STREAM_BLOCK_SAMPLES 65536u
+static int build_stream_audio(struct ruffle_player*p){
+ struct ruffle_swf_stream decoder;
+ struct ruffle_audio_stream queue;
+ int16_t *scratch=0,*ring=0,*output=0;
+ size_t output_samples=0,output_capacity=RUFFLE_STREAM_PCM_MAX_BYTES/sizeof(int16_t);
+ int active=0,found=0,errors=0;
+ if(!p||!p->frame_count)return -1;
+ memset(&decoder,0,sizeof decoder);
+ for(unsigned f=0;f<p->frame_count;f++){
+  size_t pos=p->frames[f].start,end=p->frames[f].end;
+  while(pos<end){
+   uint16_t code;const uint8_t*b;size_t len;
+   if(tag_record(p->data,p->size,&pos,&code,&b,&len,0))return -1;
+   if(code==18||code==45){
+    if(active){errors++;continue;}
+    if(ruffle_swf_stream_init(&decoder,code,b,len)!=0){errors++;continue;}
+    active=1;found=1;
+   }
+  }
+ }
+ if(!found)return 0;
+ if(decoder.sample_rate<8000u||decoder.sample_rate>48000u)return -2;
+ output=(int16_t*)eapp_alloc(RUFFLE_STREAM_PCM_MAX_BYTES);
+ scratch=(int16_t*)eapp_alloc(RUFFLE_STREAM_BLOCK_SAMPLES*sizeof(int16_t));
+ ring=(int16_t*)eapp_alloc(RUFFLE_STREAM_BLOCK_SAMPLES*sizeof(int16_t));
+ if(!output||!scratch||!ring)goto fail;
+ if(ruffle_audio_stream_init(&queue,ring,RUFFLE_STREAM_BLOCK_SAMPLES/decoder.channels,
+                             decoder.sample_rate,decoder.channels))goto fail;
+ memset(&decoder,0,sizeof decoder);active=0;
+ for(unsigned f=0;f<p->frame_count;f++){
+  size_t pos=p->frames[f].start,end=p->frames[f].end;
+  while(pos<end){
+   uint16_t code;const uint8_t*b;size_t len;
+   if(tag_record(p->data,p->size,&pos,&code,&b,&len,0))goto fail;
+   if(code==18||code==45){
+    if(active){errors++;continue;}
+    if(ruffle_swf_stream_init(&decoder,code,b,len)!=0){errors++;continue;}
+    active=1;
+   }else if(code==19&&active){
+    int frames=ruffle_swf_stream_decode_block(&decoder,b,len,&queue,scratch,
+                                                RUFFLE_STREAM_BLOCK_SAMPLES);
+    if(frames<=0){errors++;continue;}
+    size_t got=ruffle_audio_stream_read(&queue,scratch,(size_t)frames);
+    size_t samples=got*decoder.channels;
+    if(got!=(size_t)frames||samples>output_capacity-output_samples){errors++;goto done;}
+    memcpy(output+output_samples,scratch,samples*sizeof(int16_t));
+    output_samples+=samples;
+   }
+  }
+ }
+done:
+ if(!output_samples)goto fail;
+ {
+  uint32_t rate=decoder.sample_rate;
+  uint32_t channels=decoder.channels;
+  if(rate<8000u&&resample_s16((uint8_t**)&output,&output_samples,channels,&rate))goto fail;
+  p->stream_sound=eapp_sound_create(output,output_samples*sizeof(int16_t),rate,channels,16);
+  if(!p->stream_sound)goto fail;
+  p->stream_pcm=output;p->stream_pcm_bytes=output_samples*sizeof(int16_t);
+  p->stream_sample_rate=rate;p->stream_channels=(uint8_t)channels;
+  output=0;
+  eapp_sound_play(p->stream_sound);
+ }
+ if(errors)p->unsupported_tags=(uint8_t)(p->unsupported_tags+1u);
+ eapp_free(scratch);eapp_free(ring);
+ return 0;
+fail:
+ if(output)eapp_free(output);
+ if(scratch)eapp_free(scratch);
+ if(ring)eapp_free(ring);
+ return -1;
+}
 void ruffle_player_destroy(struct ruffle_player*p){
  if(!p)return;
+ if(p->stream_sound)eapp_sound_free(p->stream_sound);
+ if(p->stream_pcm)eapp_free(p->stream_pcm);
  for(unsigned i=0;i<p->sound_count;i++){if(p->sounds[i].handle)eapp_sound_free(p->sounds[i].handle);if(p->sounds[i].pcm)eapp_free(p->sounds[i].pcm);}
  for(unsigned i=0;i<p->bitmap_count;i++)ruffle_bitmap_destroy(&p->bitmaps[i],eapp_free);
  memset(p,0,sizeof(*p));
@@ -323,7 +399,7 @@ int ruffle_player_load(struct ruffle_player*p,const uint8_t*d,size_t n){
   if(ruffle_avm2_execute_scripts(&p->abc,&p->avm2)==0)p->avm2_initialized=1;
   else p->unsupported_tags++;
  }
- ruffle_timeline_init(&p->timeline,p->movie.frame_count,p->movie.frame_rate_8_8);ruffle_avm1_init(&p->avm1);p->avm1.playing=1;p->applied_frame=0xffff;p->loaded=1;ruffle_player_seek(p,0);return 0;
+ ruffle_timeline_init(&p->timeline,p->movie.frame_count,p->movie.frame_rate_8_8);ruffle_avm1_init(&p->avm1);p->avm1.playing=1;p->applied_frame=0xffff;p->loaded=1;ruffle_player_seek(p,0);(void)build_stream_audio(p);return 0;
 }
 void ruffle_player_seek(struct ruffle_player*p,uint16_t frame){
  if(!p||!p->loaded||!p->frame_count)return;if(frame>=p->frame_count)frame=(uint16_t)(p->frame_count-1);
