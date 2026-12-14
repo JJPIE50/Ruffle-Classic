@@ -184,7 +184,9 @@ static void dispatch_clip_event(struct ruffle_player*p,struct ruffle_display_obj
  if(!p||!o)return;
  for(unsigned i=0;i<o->clip_action_count;i++){
   struct ruffle_clip_action*a=&o->clip_actions[i];
-  if((a->events&event)&&(!key_code||!a->key_code||a->key_code==key_code)&&a->size)
+  int key_matches=(event==0x00020000u)?(a->key_code==key_code):
+                  (!key_code||!a->key_code||a->key_code==key_code);
+  if((a->events&event)&&key_matches&&a->size)
    (void)ruffle_avm1_execute(&p->avm1,a->code,a->size);
  }
 }
@@ -581,8 +583,27 @@ static void dispatch_button_condition(struct ruffle_player*p,struct ruffle_butto
  if(!p||!b)return;
  for(unsigned j=0;j<b->action_count;j++){
   uint16_t flags=b->actions[j].conditions;
-  int match=key_code?(((flags>>9)&0x7fu)==key_code):((flags&condition)!=0u || (flags==0u&&(condition==0x0008u||condition==0x0040u)));
+  int match=key_code?(((flags>>9)&0x7fu)==key_code):
+           ((flags&condition)!=0u ||
+            (flags==0u&&(condition==0x0010u||condition==0x0002u)));
   if(match&&b->actions[j].size)(void)ruffle_avm1_execute(&p->avm1,b->actions[j].code,b->actions[j].size);
+ }
+}
+static int object_contains(struct ruffle_player*p,const struct ruffle_display_object*o,
+                            const struct ruffle_matrix*stage){
+ int32_t x0,y0,x1,y1;struct ruffle_matrix m;struct ruffle_point q[4];
+ if(character_bounds(p,o->id,&x0,&y0,&x1,&y1))return 0;
+ compose(stage,&o->matrix,&m);
+ q[0]=ruffle_matrix_apply(&m,x0,y0);q[1]=ruffle_matrix_apply(&m,x1,y0);
+ q[2]=ruffle_matrix_apply(&m,x1,y1);q[3]=ruffle_matrix_apply(&m,x0,y1);
+ {
+  int minx=q[0].x,maxx=q[0].x,miny=q[0].y,maxy=q[0].y;
+  for(unsigned k=1;k<4;k++){
+   if(q[k].x<minx)minx=q[k].x;if(q[k].x>maxx)maxx=q[k].x;
+   if(q[k].y<miny)miny=q[k].y;if(q[k].y>maxy)maxy=q[k].y;
+  }
+  return p->pointer_x>=minx&&p->pointer_x<=maxx&&
+         p->pointer_y>=miny&&p->pointer_y<=maxy;
  }
 }
 static int object_button_hit(struct ruffle_player*p,struct ruffle_display_object*o,const struct ruffle_matrix*stage){
@@ -603,16 +624,18 @@ void ruffle_player_pointer_move(struct ruffle_player*p,int dx,int dy,unsigned wi
  for(unsigned i=0;i<p->object_count;i++){
   struct ruffle_display_object*o=&p->objects[i];
   struct ruffle_button_ref*b=find_button(p,o->id);
-  int over=object_button_hit(p,o,&stage);
-  if(b&&over&&!o->pointer_over){
-   dispatch_clip_event(p,o,0x0400u,0);
-   dispatch_button_condition(p,b,o->pointer_down?0x0020u:0x0001u,0);
-  }else if(b&&!over&&o->pointer_over){
-   dispatch_clip_event(p,o,0x0200u,0);
-   dispatch_button_condition(p,b,o->pointer_down?0x0010u:0x0002u,0);
+  int over=object_contains(p,o,&stage);
+  if(over&&!o->pointer_over){
+   if(p->pointer_pressed)dispatch_clip_event(p,o,0x00000100u,0);
+   else dispatch_clip_event(p,o,0x00000400u,0);
+   if(b)dispatch_button_condition(p,b,o->pointer_down?0x0004u:0x0080u,0);
+  }else if(!over&&o->pointer_over){
+   if(p->pointer_pressed)dispatch_clip_event(p,o,0x00040000u,0);
+   else dispatch_clip_event(p,o,0x00000200u,0);
+   if(b)dispatch_button_condition(p,b,o->pointer_down?0x0008u:0x0040u,0);
   }
   o->pointer_over=(uint8_t)(over!=0);
-  dispatch_clip_event(p,o,0x0010u,0);
+  dispatch_clip_event(p,o,0x00000010u,0);
  }
 }
 void ruffle_player_pointer_down(struct ruffle_player*p){
@@ -624,10 +647,10 @@ void ruffle_player_pointer_down(struct ruffle_player*p){
   struct ruffle_display_object*o=&p->objects[i];
   struct ruffle_button_ref*b=find_button(p,o->id);
   dispatch_clip_event(p,o,0x0008u,0);
-  if(b&&object_button_hit(p,o,&stage)){
+  if(object_contains(p,o,&stage)){
    o->pointer_over=1;o->pointer_down=1;
    dispatch_clip_event(p,o,0x2000u,0);
-   dispatch_button_condition(p,b,0x0004u,0);
+   if(b)dispatch_button_condition(p,b,0x0020u,0);
   }
  }
 }
@@ -640,10 +663,10 @@ void ruffle_player_pointer_up(struct ruffle_player*p){
   if(o->pointer_down){
    if(o->pointer_over){
     dispatch_clip_event(p,o,0x1000u,0);
-    dispatch_button_condition(p,b,0x0008u,0);
+    if(b)dispatch_button_condition(p,b,0x0010u,0);
    }else{
     dispatch_clip_event(p,o,0x0800u,0);
-    dispatch_button_condition(p,b,0x0040u,0);
+    if(b)dispatch_button_condition(p,b,0x0002u,0);
    }
    o->pointer_down=0;
   }
