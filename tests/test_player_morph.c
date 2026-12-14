@@ -77,7 +77,7 @@ static size_t make_place(uint8_t*out){
  memcpy(out,w.data,w.bit>>3);return w.bit>>3;
 }
 static size_t make_movie(uint8_t*out){
- struct writer w;uint8_t morph[256],place[128];
+ struct writer w;uint8_t morph[256],place[256];
  const size_t morph_len=make_morph(morph),place_len=make_place(place);
  memset(&w,0,sizeof w);
  rect(&w,200);word(&w,0x0c00);word(&w,1);
