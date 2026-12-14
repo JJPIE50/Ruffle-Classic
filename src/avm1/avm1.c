@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <float.h>
+#include <math.h>
 
 static uint16_t u16(const uint8_t*p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
 static int16_t s16(const uint8_t*p){return (int16_t)u16(p);}
