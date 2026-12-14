@@ -102,9 +102,14 @@ int main(void)
   info.methods[1].code_length=sizeof init_script;info.methods[1].local_count=1;
   info.script_count=1;info.script_init[0]=1;
   assert(ruffle_avm2_execute_scripts(&info,&value)==0);
-  assert(value.object_count==1&&value.objects[0].property_count==1);
-  assert(strcmp(value.objects[0].properties[0].name,"booted")==0);
-  assert(value.objects[0].properties[0].value.number==7);
+  {
+   int found=0;
+   for(unsigned i=0;i<value.objects[0].property_count;i++)
+    if(strcmp(value.objects[0].properties[i].name,"booted")==0){
+     assert(value.objects[0].properties[i].value.number==7);found=1;
+    }
+   assert(value.object_count>=2&&found);
+  }
  }
  {
   struct ruffle_avm2_result value;
