@@ -158,15 +158,13 @@ int main(void){
   memset(pixels,0,sizeof pixels);
   assert(ruffle_player_load(&player,mask_swf,mask_size)==0);
   assert(player.object_count==2&&player.objects[0].clip_depth==2&&player.objects[1].depth==2);
-  fprintf(stderr,"mask depth=%u a=%ld d=%ld; target depth=%u a=%ld d=%ld\\n",
-   player.objects[0].depth,(long)player.objects[0].matrix.a,(long)player.objects[0].matrix.d,
-   player.objects[1].depth,(long)player.objects[1].matrix.a,(long)player.objects[1].matrix.d);
+  assert(player.objects[0].matrix.a==65536&&player.objects[1].matrix.a==131072);
   player.objects[0].clip_depth=0;
   ruffle_player_render(&player,&fb);
   {
    unsigned target_pixels=0;
    for(unsigned i=0;i<16u*16u;i++)if(pixels[i])target_pixels++;
-   fprintf(stderr,"unmasked target pixels=%u at4=%04x at14=%04x\\n",target_pixels,pixels[4*16+4],pixels[14*16+14]);
+
    assert(target_pixels>20);
   }
   player.objects[0].clip_depth=2;
@@ -175,7 +173,7 @@ int main(void){
   {
    unsigned clipped_pixels=0;
    for(unsigned i=0;i<16u*16u;i++)if(pixels[i])clipped_pixels++;
-   fprintf(stderr,"clipped pixels=%u at4=%04x at14=%04x\\n",clipped_pixels,pixels[4*16+4],pixels[14*16+14]);
+
    assert(clipped_pixels>0&&clipped_pixels<100);
    assert(pixels[14*16+14]==0);
   }
