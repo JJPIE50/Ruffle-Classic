@@ -91,5 +91,36 @@ int main(void){
   ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(vm.sp==1&&vm.stack[0].type==AVM1_BOOLEAN&&vm.stack[0].number==1);
  }
- puts("AVM1 arithmetic, branches, functions, objects, strings, arrays, parseFloat/isFinite and host built-ins tests passed");return 0;
+ {
+  struct ruffle_avm1 timer_vm;static const uint8_t callback[]={0x04};
+  uint8_t program[96];size_t n=0;
+  ruffle_avm1_init(&timer_vm);
+  strcpy(timer_vm.functions[0].name,"onPulse");
+  timer_vm.functions[0].code=callback;timer_vm.functions[0].code_size=sizeof callback;
+  timer_vm.function_count=1;
+  push_string(program,&n,"onPulse");push_int(program,&n,10);push_int(program,&n,2);
+  push_string(program,&n,"setInterval");program[n++]=0x3d;
+  assert(ruffle_avm1_execute(&timer_vm,program,n)==0);
+  assert(timer_vm.sp==1&&timer_vm.stack[0].number>0);
+  ruffle_avm1_advance_time(&timer_vm,25);
+  assert(timer_vm.frame_delta==2&&timer_vm.elapsed_ms==25);
+  ruffle_avm1_advance_time(&timer_vm,5);
+  assert(timer_vm.frame_delta==3&&timer_vm.elapsed_ms==30);
+  {
+   uint32_t timer_id=(uint32_t)timer_vm.stack[0].number;n=0;timer_vm.sp=0;
+   push_int(program,&n,(int32_t)timer_id);push_int(program,&n,1);
+   push_string(program,&n,"clearInterval");program[n++]=0x3d;
+   assert(ruffle_avm1_execute(&timer_vm,program,n)==0);
+  }
+  ruffle_avm1_advance_time(&timer_vm,50);
+  assert(timer_vm.frame_delta==3);
+ }
+ {
+  uint8_t program[64];size_t n=0;
+  ruffle_avm1_init(&vm);ruffle_avm1_advance_time(&vm,1234);
+  push_int(program,&n,0);push_string(program,&n,"getTimer");program[n++]=0x3d;
+  assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].number==1234);
+ }
+ puts("AVM1 arithmetic, functions, strings, arrays, host built-ins and timer callbacks tests passed");return 0;
 }

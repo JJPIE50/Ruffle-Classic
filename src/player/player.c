@@ -499,6 +499,7 @@ void ruffle_player_seek(struct ruffle_player*p,uint16_t frame){
 }
 void ruffle_player_tick(struct ruffle_player*p,uint32_t ms){
  unsigned frames;if(!p||!p->loaded)return;
+ ruffle_avm1_advance_time(&p->avm1,ms);
  if(p->avm1.stopped)ruffle_timeline_stop(&p->timeline);
  frames=ruffle_timeline_tick(&p->timeline,ms);
  if(frames){

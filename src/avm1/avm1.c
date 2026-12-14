@@ -181,7 +181,7 @@ static int store_function(struct ruffle_avm1*vm,const char*name,const char**para
 static struct ruffle_avm1_value call_builtin(struct ruffle_avm1*vm,int id,const struct ruffle_avm1_value*args,unsigned argc){
  struct ruffle_avm1_value a=argc?args[0]:value(AVM1_UNDEFINED,0,0);
  if(id==-2){const char*s=to_string(vm,a);copy_name(vm->last_trace,sizeof vm->last_trace,s);return value(AVM1_UNDEFINED,0,0);}
- if(id==-3)return num((double)vm->instructions*10.0);
+ if(id==-3)return num((double)vm->elapsed_ms);
  if(id==-4){
   uint32_t r=(vm->instructions*1664525u+1013904223u);
   uint32_t limit=(uint32_t)number(a);
@@ -207,6 +207,36 @@ static struct ruffle_avm1_value call_builtin(struct ruffle_avm1*vm,int id,const 
  if(id==-7)return num(number(a));
  if(id==-8)return value(AVM1_STRING,0,to_string(vm,a));
  if(id==-9)return boolean(truth(a));
+ if(id==-12||id==-14){
+  unsigned function=RUFFLE_AVM1_FUNCTIONS;
+  if(argc<2)return num(0);
+  if(args[0].type==AVM1_FUNCTION){
+   unsigned index=(unsigned)number(args[0]);
+   if(index&&index<=vm->function_count)function=index-1u;
+  }else{
+   const char*name=to_string(vm,args[0]);
+   for(unsigned i=0;i<vm->function_count;i++)
+    if(eqstr(vm->functions[i].name,name)){function=i;break;}
+  }
+  if(function>=vm->function_count)return num(0);
+  for(unsigned i=0;i<RUFFLE_AVM1_TIMERS;i++)if(!vm->timers[i].active){
+   struct ruffle_avm1_timer*t=&vm->timers[i];
+   memset(t,0,sizeof(*t));t->active=1;t->repeat=(uint8_t)(id==-12);
+   t->function_index=(uint8_t)function;
+   t->delay=(uint32_t)number(args[1]);if(!t->delay)t->delay=1;
+   t->argument_count=(uint8_t)(argc>2?(argc-2u>RUFFLE_AVM1_PARAMS?RUFFLE_AVM1_PARAMS:argc-2u):0u);
+   for(unsigned j=0;j<t->argument_count;j++)t->arguments[j]=args[j+2u];
+   t->id=++vm->next_timer_id;if(!t->id)t->id=++vm->next_timer_id;
+   return num(t->id);
+  }
+  return num(0);
+ }
+ if(id==-13||id==-15){
+  uint32_t timer_id=(uint32_t)number(a);
+  for(unsigned i=0;i<RUFFLE_AVM1_TIMERS;i++)
+   if(vm->timers[i].active&&vm->timers[i].id==timer_id)vm->timers[i].active=0;
+  return value(AVM1_UNDEFINED,0,0);
+ }
  if(id==-10){
   const char *text=to_string(vm,a);char *end=0;double parsed=strtod(text,&end);
   return num(end&&end!=text?parsed:NAN);
@@ -227,6 +257,8 @@ static int function_index(struct ruffle_avm1*vm,struct ruffle_avm1_value name){
   if(eqstr(s,"isNaN"))return -6;if(eqstr(s,"Number"))return -7;
   if(eqstr(s,"String"))return -8;if(eqstr(s,"Boolean"))return -9;
   if(eqstr(s,"parseFloat"))return -10;if(eqstr(s,"isFinite"))return -11;
+  if(eqstr(s,"setInterval"))return -12;if(eqstr(s,"clearInterval"))return -13;
+  if(eqstr(s,"setTimeout"))return -14;if(eqstr(s,"clearTimeout"))return -15;
  }
  return -1;
 }
@@ -449,3 +481,27 @@ void ruffle_avm1_init(struct ruffle_avm1*vm){
 }
 int ruffle_avm1_execute(struct ruffle_avm1*vm,const uint8_t*code,size_t size)
 {return execute_internal(vm,code,size,0);}
+void ruffle_avm1_advance_time(struct ruffle_avm1*vm,uint32_t elapsed_ms){
+ if(!vm)return;
+ if(UINT32_MAX-vm->elapsed_ms<elapsed_ms)vm->elapsed_ms=UINT32_MAX;
+ else vm->elapsed_ms+=elapsed_ms;
+ for(unsigned i=0;i<RUFFLE_AVM1_TIMERS;i++){
+  struct ruffle_avm1_timer*t=&vm->timers[i];
+  unsigned runs=0;
+  if(!t->active)continue;
+  if(UINT32_MAX-t->elapsed<elapsed_ms)t->elapsed=UINT32_MAX;
+  else t->elapsed+=elapsed_ms;
+  while(t->active&&t->elapsed>=t->delay&&runs<8u){
+   uint16_t saved_sp=vm->sp;
+   uint32_t delay=t->delay;
+   int rc=call_function(vm,t->function_index,t->arguments,t->argument_count,0);
+   vm->sp=saved_sp;
+   if(rc<0){t->active=0;break;}
+   runs++;
+   if(!t->active)break;
+   if(!t->repeat){t->active=0;break;}
+   t->elapsed-=delay;
+  }
+ }
+}
+
