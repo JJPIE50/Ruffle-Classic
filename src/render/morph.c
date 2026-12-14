@@ -186,7 +186,7 @@ int ruffle_morph_render_tag(const uint8_t*tag,size_t size,uint16_t code,uint16_t
  offset_end=r.bit/8u;
  if(offset>size-offset_end)return -13;
  end_edges=offset_end+(size_t)offset;
- if(read_morph_styles(&r,code,colors,&color_count))return read_morph_styles(&r,code,colors,&color_count);
+ int style_rc=read_morph_styles(&r,code,colors,&color_count);if(style_rc)return style_rc;
  start_edges=r.bit/8u;
  if(start_edges>end_edges||end_edges>=size)return -15;
  if(parse_edges(tag+start_edges,end_edges-start_edges,start,&start_count))return -20;
