@@ -56,11 +56,14 @@ static void append_tag(struct writer*w,uint16_t code,const uint8_t*data,size_t s
 static size_t make_movie(uint8_t*out){
  struct writer w;uint8_t morph[256];
  const size_t morph_len=make_morph(morph);
- const uint8_t place[]={0x16,1,0,1,0,0,0,0x80};
+ const uint8_t place[]={
+  0x16,0x01,1,0,1,0,0,0,0x80,
+  1,1,0,0,0x80,0x40,0,0,0x80,0x40,8
+ };
  memset(&w,0,sizeof w);
  rect(&w,200);word(&w,0x0c00);word(&w,1);
  append_tag(&w,46,morph,morph_len);
- append_tag(&w,26,place,sizeof place);
+ append_tag(&w,70,place,sizeof place);
  append_tag(&w,1,0,0);append_tag(&w,0,0,0);
  size_t body=w.bit>>3;uint32_t total=(uint32_t)(body+8u);
  out[0]='F';out[1]='W';out[2]='S';out[3]=6;
@@ -76,6 +79,10 @@ int main(void){
  assert(player.morph_count==1&&player.morphs[0].id==1);
  assert(player.object_count==1&&player.objects[0].id==1);
  assert(player.objects[0].ratio==32768);
+ assert(player.objects[0].filter_count==1);
+ assert(player.objects[0].filters[0].kind==1&&
+        player.objects[0].filters[0].radius_x==1&&
+        player.objects[0].filters[0].radius_y==1);
  memset(pixels,0,sizeof pixels);ruffle_player_render(&player,&fb);
  {
   unsigned drawn=0,interpolated=0;
@@ -86,6 +93,6 @@ int main(void){
   assert(drawn>20u&&interpolated>20u);
  }
  ruffle_player_destroy(&player);
- puts("SWF MorphShape definition, PlaceObject ratio and rendering integration passed");
+ puts("SWF MorphShape, PlaceObject3 blur parsing, ratio and filtered rendering passed");
  return 0;
 }
