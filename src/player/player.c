@@ -547,7 +547,7 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  uint8_t *alpha=0,*scratch_alpha=0;
  struct eapp_framebuffer offscreen;
  size_t count;
- const uint16_t transparent=0xf81fu;
+ #define TRANSPARENT_PIXEL(i) ((uint16_t)((((uint32_t)(i)*40503u+0x9e37u)^(uint32_t)((i)>>3))&0xffffu))
  if(!o->filter_count){render_object_raw(p,o,parent,fb,depth,frame);return;}
  if(!fb||!fb->pixels||!fb->width||!fb->height||
     (size_t)fb->width>SIZE_MAX/(size_t)fb->height){
@@ -562,11 +562,11 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  alpha=(uint8_t*)eapp_alloc(count);
  scratch_alpha=(uint8_t*)eapp_alloc(count);
  if(!pixels||!scratch_pixels||!alpha||!scratch_alpha)goto fallback;
- for(size_t i=0;i<count;i++){pixels[i]=transparent;alpha[i]=0;}
+ for(size_t i=0;i<count;i++){pixels[i]=TRANSPARENT_PIXEL(i);alpha[i]=0;}
  offscreen=*fb;offscreen.pixels=pixels;offscreen.stride_pixels=fb->width;
  render_object_raw(p,o,parent,&offscreen,depth,frame);
  for(size_t i=0;i<count;i++){
-  if(pixels[i]==transparent){alpha[i]=0;pixels[i]=0;}
+  if(pixels[i]==TRANSPARENT_PIXEL(i)){alpha[i]=0;pixels[i]=0;}
   else alpha[i]=255;
  }
  for(unsigned i=0;i<o->filter_count;i++){
@@ -588,6 +588,7 @@ fallback:
  if(scratch_pixels)eapp_free(scratch_pixels);
  if(pixels)eapp_free(pixels);
  render_object_raw(p,o,parent,fb,depth,frame);
+ #undef TRANSPARENT_PIXEL
 }
 void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*fb){
  struct ruffle_matrix stage;int32_t sw,sh;int64_t sx,sy,scale,tx,ty;if(!p||!p->loaded||!fb)return;eapp_clear(fb,p->background);

@@ -13,5 +13,12 @@ int main(void){
   int16_t identity[12]={256,0,0,0,0,256,0,0,0,0,256,0};
   assert(ruffle_effects_color_matrix(pixels,3,3,3,identity)==0);
  }
- puts("Filter and morph primitive tests passed");return 0;
+ {
+  uint16_t color[9]={0,0,0,0,0xf800,0,0,0,0};
+  uint16_t tmp[9];uint8_t alpha[9]={0,0,0,0,255,0,0,0,0},atmp[9];
+  assert(ruffle_effects_blur_masked(color,alpha,3,3,3,tmp,atmp,9,1,1)==0);
+  assert(alpha[4]>0&&alpha[1]>0&&alpha[3]>0);
+  assert(color[4]==0xf800);
+ }
+ puts("Filter primitives and alpha-aware blur tests passed");return 0;
 }
