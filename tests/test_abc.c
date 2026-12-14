@@ -106,5 +106,33 @@ int main(void)
   assert(strcmp(value.objects[0].properties[0].name,"booted")==0);
   assert(value.objects[0].properties[0].value.number==7);
  }
- puts("ABC parser and AVM2 value/object/call/script initializer tests passed");return 0;
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t number_call[]={0x64,0x2c,0x02,0x46,0x01,0x01,0x48};
+  info.string_count=3;strcpy(info.strings[1],"Number");strcpy(info.strings[2],"42.5");
+  info.multiname_count=2;info.multiname_string[1]=1;
+  info.methods[1].code=number_call;info.methods[1].code_length=sizeof number_call;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==3&&value.value.number==42.5);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t math_floor[]={0x64,0x66,0x01,0x2f,0x01,0x46,0x02,0x01,0x48};
+  info.string_count=3;strcpy(info.strings[1],"Math");strcpy(info.strings[2],"floor");
+  info.multiname_count=3;info.multiname_string[1]=1;info.multiname_string[2]=2;
+  info.double_count=2;info.doubles[1]=2.75;
+  info.methods[1].code=math_floor;info.methods[1].code_length=sizeof math_floor;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==3&&value.value.number==2);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t trace_call[]={0x64,0x2c,0x02,0x46,0x01,0x01,0x47};
+  info.string_count=3;strcpy(info.strings[1],"trace");strcpy(info.strings[2],"boot trace");
+  info.multiname_count=2;info.multiname_string[1]=1;
+  info.methods[1].code=trace_call;info.methods[1].code_length=sizeof trace_call;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(strcmp(value.last_trace,"boot trace")==0);
+ }
+ puts("ABC parser, AVM2 values/objects/calls/scripts and global builtin tests passed");return 0;
 }

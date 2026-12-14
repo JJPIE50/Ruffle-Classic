@@ -8,7 +8,7 @@
 #define RUFFLE_ABC_MAX_STRINGS 64
 #define RUFFLE_ABC_STRING_BYTES 128
 #define RUFFLE_AVM2_MAX_OBJECTS 12
-#define RUFFLE_AVM2_MAX_PROPERTIES 16
+#define RUFFLE_AVM2_MAX_PROPERTIES 24
 #define RUFFLE_AVM2_MAX_ITEMS 32
 struct ruffle_avm2_value { uint8_t type; double number; const char *string; };
 struct ruffle_avm2_property { const char *name; struct ruffle_avm2_value value; };
