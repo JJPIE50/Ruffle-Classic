@@ -90,6 +90,37 @@ static size_t make_movie(uint8_t*out){
  out[6]=(uint8_t)(total>>16);out[7]=(uint8_t)(total>>24);
  memcpy(out+8,w.data,body);return body+8u;
 }
+static size_t make_mask_place(uint8_t*out,int is_mask){
+ struct writer w;memset(&w,0,sizeof w);
+ byte(&w,(uint8_t)(is_mask?0x46:0x06));
+ word(&w,(uint16_t)(is_mask?1:2));word(&w,1);
+ bits(&w,1,1);
+ if(is_mask){
+  bits(&w,17,5);bits(&w,65536,17);bits(&w,65536,17);
+ }else{
+  bits(&w,18,5);bits(&w,131072,18);bits(&w,131072,18);
+ }
+ bits(&w,0,1);bits(&w,1,5);bits(&w,0,1);bits(&w,0,1);align8(&w);
+ if(is_mask)word(&w,2);
+ memcpy(out,w.data,w.bit>>3);return w.bit>>3;
+}
+static size_t make_mask_movie(uint8_t*out){
+ struct writer w;uint8_t morph[256],mask[64],target[64];
+ size_t morph_len=make_morph(morph),mask_len=make_mask_place(mask,1),target_len=make_mask_place(target,0);
+ memset(&w,0,sizeof w);
+ rect(&w,200);word(&w,0x0c00);word(&w,1);
+ append_tag(&w,46,morph,morph_len);
+ append_tag(&w,26,mask,mask_len);
+ append_tag(&w,26,target,target_len);
+ append_tag(&w,1,0,0);append_tag(&w,0,0,0);
+ {
+  size_t body=w.bit>>3;uint32_t total=(uint32_t)(body+8u);
+  out[0]='F';out[1]='W';out[2]='S';out[3]=6;
+  out[4]=(uint8_t)total;out[5]=(uint8_t)(total>>8);
+  out[6]=(uint8_t)(total>>16);out[7]=(uint8_t)(total>>24);
+  memcpy(out+8,w.data,body);return body+8u;
+ }
+}
 int main(void){
  uint8_t swf[1024];size_t size=make_movie(swf);
  uint16_t pixels[16*16];struct eapp_framebuffer fb={pixels,16,16,16};
@@ -121,6 +152,17 @@ int main(void){
   assert(drawn>20u&&interpolated>20u);
  }
  ruffle_player_destroy(&player);
- puts("SWF MorphShape, PlaceObject3 blur/drop-shadow/glow/color-matrix filters and rendering passed");
+ {
+  uint8_t mask_swf[1024];size_t mask_size=make_mask_movie(mask_swf);
+  memset(&player,0,sizeof player);
+  memset(pixels,0,sizeof pixels);
+  assert(ruffle_player_load(&player,mask_swf,mask_size)==0);
+  assert(player.object_count==2&&player.objects[0].clip_depth==2&&player.objects[1].depth==2);
+  ruffle_player_render(&player,&fb);
+  assert(pixels[8*16+8]!=0);
+  assert(pixels[14*16+14]==0);
+  ruffle_player_destroy(&player);
+ }
+ puts("SWF MorphShape, PlaceObject3 filters and rasterized clipDepth mask tests passed");
  return 0;
 }
