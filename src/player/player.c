@@ -513,6 +513,9 @@ static void compose(const struct ruffle_matrix*a,const struct ruffle_matrix*b,st
  out->c=(int32_t)(((int64_t)a->a*b->c+(int64_t)a->c*b->d)/65536);out->d=(int32_t)(((int64_t)a->b*b->c+(int64_t)a->d*b->d)/65536);
  out->tx=(int32_t)(((int64_t)a->a*b->tx+(int64_t)a->c*b->ty)/65536+a->tx);out->ty=(int32_t)(((int64_t)a->b*b->tx+(int64_t)a->d*b->ty)/65536+a->ty);
 }
+static uint16_t transparent_pixel(size_t i){
+ return (uint16_t)((((uint32_t)i*40503u+0x9e37u)^(uint32_t)(i>>3))&0xffffu);
+}
 static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame);
 static int character_bounds(struct ruffle_player*p,uint16_t id,int32_t*xmin,int32_t*ymin,int32_t*xmax,int32_t*ymax){
  for(unsigned i=0;i<p->shape_count;i++)if(p->shapes[i].id==id){
@@ -588,7 +591,6 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  uint8_t *alpha=0,*scratch_alpha=0,*blur_alpha=0,*blur_scratch=0;
  struct eapp_framebuffer offscreen;
  size_t count;int composite_source=1;
- #define TRANSPARENT_PIXEL(i) ((uint16_t)((((uint32_t)(i)*40503u+0x9e37u)^(uint32_t)((i)>>3))&0xffffu))
  if(!o->filter_count){render_object_raw(p,o,parent,fb,depth,frame);return;}
  if(!fb||!fb->pixels||!fb->width||!fb->height||
     (size_t)fb->width>SIZE_MAX/(size_t)fb->height){
@@ -605,11 +607,11 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  blur_alpha=(uint8_t*)eapp_alloc(count);
  blur_scratch=(uint8_t*)eapp_alloc(count);
  if(!pixels||!scratch_pixels||!alpha||!scratch_alpha||!blur_alpha||!blur_scratch)goto fallback;
- for(size_t i=0;i<count;i++){pixels[i]=TRANSPARENT_PIXEL(i);alpha[i]=0;}
+ for(size_t i=0;i<count;i++){pixels[i]=transparent_pixel(i);alpha[i]=0;}
  offscreen=*fb;offscreen.pixels=pixels;offscreen.stride_pixels=fb->width;
  render_object_raw(p,o,parent,&offscreen,depth,frame);
  for(size_t i=0;i<count;i++){
-  if(pixels[i]==TRANSPARENT_PIXEL(i)){alpha[i]=0;pixels[i]=0;}
+  if(pixels[i]==transparent_pixel(i)){alpha[i]=0;pixels[i]=0;}
   else alpha[i]=255;
  }
  for(unsigned i=0;i<o->filter_count;i++){
@@ -665,7 +667,6 @@ fallback:
  if(scratch_pixels)eapp_free(scratch_pixels);
  if(pixels)eapp_free(pixels);
  render_object_raw(p,o,parent,fb,depth,frame);
- #undef TRANSPARENT_PIXEL
 }
 void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*fb){
  struct ruffle_matrix stage;int32_t sw,sh;int64_t sx,sy,scale,tx,ty;if(!p||!p->loaded||!fb)return;eapp_clear(fb,p->background);
@@ -678,43 +679,47 @@ void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*f
  }
  for(unsigned i=0;i<p->object_count;i++){
   struct ruffle_display_object*o=&p->objects[i];
-  int clip_x0=0,clip_y0=0,clip_x1=(int)fb->width,clip_y1=(int)fb->height,has_clip=0;
-  uint16_t*before=0;size_t pixels=(size_t)fb->stride_pixels*fb->height;
-  /* A clipDepth object defines a depth interval; use its transformed bounds as a
-     conservative rectangular mask until path-level alpha clipping is available. */
+  struct ruffle_display_object*active_masks[RUFFLE_PLAYER_MAX_OBJECTS];
+  unsigned mask_count=0;
+  size_t count=(size_t)fb->width*fb->height;
   if(o->clip_depth>o->depth)continue;
   for(unsigned j=0;j<i;j++){
-   const struct ruffle_display_object*mask=&p->objects[j];
-   if(mask->clip_depth>mask->depth&&o->depth>mask->depth&&o->depth<=mask->clip_depth){
-    int32_t x0,y0,x1,y1;struct ruffle_matrix mm;struct ruffle_point q[4];
-    if(character_bounds(p,mask->id,&x0,&y0,&x1,&y1)==0){
-     compose(&stage,&mask->matrix,&mm);
-     q[0]=ruffle_matrix_apply(&mm,x0,y0);q[1]=ruffle_matrix_apply(&mm,x1,y0);
-     q[2]=ruffle_matrix_apply(&mm,x1,y1);q[3]=ruffle_matrix_apply(&mm,x0,y1);
-     int minx=q[0].x,maxx=q[0].x,miny=q[0].y,maxy=q[0].y;
-     for(unsigned k=1;k<4;k++){if(q[k].x<minx)minx=q[k].x;if(q[k].x>maxx)maxx=q[k].x;if(q[k].y<miny)miny=q[k].y;if(q[k].y>maxy)maxy=q[k].y;}
-     if(minx>clip_x0)clip_x0=minx;if(miny>clip_y0)clip_y0=miny;
-     if(maxx+1<clip_x1)clip_x1=maxx+1;if(maxy+1<clip_y1)clip_y1=maxy+1;
-     has_clip=1;
-    }
+   struct ruffle_display_object*mask=&p->objects[j];
+   if(mask->clip_depth>mask->depth&&o->depth>mask->depth&&o->depth<=mask->clip_depth)
+    active_masks[mask_count++]=mask;
+  }
+  if(!mask_count){
+   render_object(p,o,&stage,fb,0,p->timeline.current_frame);
+  }else{
+   uint16_t*mask_pixels=(uint16_t*)eapp_alloc(count*sizeof(uint16_t));
+   uint16_t*object_pixels=(uint16_t*)eapp_alloc(count*sizeof(uint16_t));
+   uint8_t*clip_alpha=(uint8_t*)eapp_alloc(count);
+   uint8_t*object_alpha=(uint8_t*)eapp_alloc(count);
+   struct eapp_framebuffer mask_fb=*fb,object_fb=*fb;
+   if(!mask_pixels||!object_pixels||!clip_alpha||!object_alpha){
+    if(mask_pixels)eapp_free(mask_pixels);if(object_pixels)eapp_free(object_pixels);
+    if(clip_alpha)eapp_free(clip_alpha);if(object_alpha)eapp_free(object_alpha);
+    continue;
    }
-  }
-  if(has_clip){
-   if(clip_x0<0)clip_x0=0;if(clip_y0<0)clip_y0=0;
-   if(clip_x1>(int)fb->width)clip_x1=(int)fb->width;
-   if(clip_y1>(int)fb->height)clip_y1=(int)fb->height;
-   if(clip_x0>=clip_x1||clip_y0>=clip_y1)continue;
-   if(pixels>SIZE_MAX/sizeof(uint16_t))continue;
-   before=(uint16_t*)eapp_alloc(pixels*sizeof(uint16_t));
-   if(!before)continue;
-   memcpy(before,fb->pixels,pixels*sizeof(uint16_t));
-  }
-  render_object(p,o,&stage,fb,0,p->timeline.current_frame);
-  if(before){
-   for(unsigned y=0;y<fb->height;y++)for(unsigned x=0;x<fb->width;x++)
-    if((int)x<clip_x0||(int)x>=clip_x1||(int)y<clip_y0||(int)y>=clip_y1)
-     fb->pixels[(size_t)y*fb->stride_pixels+x]=before[(size_t)y*fb->stride_pixels+x];
-   eapp_free(before);
+   for(size_t px=0;px<count;px++)clip_alpha[px]=255;
+   mask_fb.pixels=mask_pixels;mask_fb.stride_pixels=fb->width;
+   for(unsigned m=0;m<mask_count;m++){
+    for(size_t px=0;px<count;px++)mask_pixels[px]=transparent_pixel(px);
+    render_object(p,active_masks[m],&stage,&mask_fb,0,p->timeline.current_frame);
+    for(size_t px=0;px<count;px++)
+     if(mask_pixels[px]==transparent_pixel(px))clip_alpha[px]=0;
+   }
+   object_fb.pixels=object_pixels;object_fb.stride_pixels=fb->width;
+   for(size_t px=0;px<count;px++)object_pixels[px]=transparent_pixel(px);
+   render_object(p,o,&stage,&object_fb,0,p->timeline.current_frame);
+   for(size_t px=0;px<count;px++){
+    object_alpha[px]=(object_pixels[px]==transparent_pixel(px))?0:clip_alpha[px];
+    if(object_pixels[px]==transparent_pixel(px))object_pixels[px]=0;
+   }
+   (void)ruffle_effects_mask_blit(fb,object_pixels,object_alpha,fb->width,fb->height,
+                                  fb->width,fb->width,0,0);
+   eapp_free(object_alpha);eapp_free(clip_alpha);
+   eapp_free(object_pixels);eapp_free(mask_pixels);
   }
  }
  if(p->screen_width&&p->screen_height){int x=p->pointer_x,y=p->pointer_y;eapp_draw_line(fb,x-3,y,x+3,y,0xffff);eapp_draw_line(fb,x,y-3,x,y+3,0xffff);}
