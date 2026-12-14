@@ -159,7 +159,7 @@ int main(void){
   assert(ruffle_player_load(&player,mask_swf,mask_size)==0);
   assert(player.object_count==2&&player.objects[0].clip_depth==2&&player.objects[1].depth==2);
   ruffle_player_render(&player,&fb);
-  assert(pixels[8*16+8]!=0);
+  assert(pixels[4*16+4]!=0);
   assert(pixels[14*16+14]==0);
   ruffle_player_destroy(&player);
  }
