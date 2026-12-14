@@ -39,7 +39,7 @@ int main(void){
  unsigned char tag[256];size_t n=make_morph(tag);uint16_t pixels[16*16];
  struct eapp_framebuffer fb={pixels,16,16,16};struct ruffle_matrix m;
  memset(pixels,0,sizeof pixels);ruffle_matrix_identity(&m);
- {int rc=ruffle_morph_render_tag(tag,n,46,0,&fb,&m);if(rc)printf("start morph parse rc=%d size=%zu\\n",rc,n);assert(rc==0);}
+ {int rc=ruffle_morph_render_tag(tag,n,46,0,&fb,&m);if(rc)fprintf(stderr,"start morph parse rc=%d size=%zu\\n",rc,n);assert(rc==0);}
  assert(pixels[1*16+1]==0xf800);
  memset(pixels,0,sizeof pixels);
  assert(ruffle_morph_render_tag(tag,n,46,65535,&fb,&m)==0);
