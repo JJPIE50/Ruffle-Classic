@@ -77,5 +77,19 @@ int main(void){
   assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(vm.sp==2&&vm.stack[0].number==3&&vm.stack[1].number==3);
  }
- puts("AVM1 arithmetic, branches, functions, objects, strings, arrays and host built-ins tests passed");return 0;
+ {
+  uint8_t program[96];size_t n=0;
+  push_string(program,&n,"  -12.75pixels");push_int(program,&n,1);
+  push_string(program,&n,"parseFloat");program[n++]=0x3d;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].number==-12.75);
+ }
+ {
+  uint8_t program[96];size_t n=0;
+  push_float(program,&n,2.75f);push_int(program,&n,1);
+  push_string(program,&n,"isFinite");program[n++]=0x3d;program[n++]=0;
+  ruffle_avm1_init(&vm);assert(ruffle_avm1_execute(&vm,program,n)==0);
+  assert(vm.sp==1&&vm.stack[0].type==AVM1_BOOLEAN&&vm.stack[0].number==1);
+ }
+ puts("AVM1 arithmetic, branches, functions, objects, strings, arrays, parseFloat/isFinite and host built-ins tests passed");return 0;
 }

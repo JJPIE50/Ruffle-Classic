@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <float.h>
 
 static uint16_t u16(const uint8_t*p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
 static int16_t s16(const uint8_t*p){return (int16_t)u16(p);}
@@ -205,6 +206,14 @@ static struct ruffle_avm1_value call_builtin(struct ruffle_avm1*vm,int id,const 
  if(id==-7)return num(number(a));
  if(id==-8)return value(AVM1_STRING,0,to_string(vm,a));
  if(id==-9)return boolean(truth(a));
+ if(id==-10){
+  const char *text=to_string(vm,a);char *end=0;double parsed=strtod(text,&end);
+  return num(end&&end!=text?parsed:NAN);
+ }
+ if(id==-11){
+  double n=number(a);
+  return boolean(n==n&&n<=DBL_MAX&&n>=-DBL_MAX);
+ }
  return value(AVM1_UNDEFINED,0,0);
 }
 static int function_index(struct ruffle_avm1*vm,struct ruffle_avm1_value name){
@@ -216,6 +225,7 @@ static int function_index(struct ruffle_avm1*vm,struct ruffle_avm1_value name){
   if(eqstr(s,"random"))return -4;if(eqstr(s,"parseInt"))return -5;
   if(eqstr(s,"isNaN"))return -6;if(eqstr(s,"Number"))return -7;
   if(eqstr(s,"String"))return -8;if(eqstr(s,"Boolean"))return -9;
+  if(eqstr(s,"parseFloat"))return -10;if(eqstr(s,"isFinite"))return -11;
  }
  return -1;
 }
