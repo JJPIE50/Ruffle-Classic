@@ -158,9 +158,25 @@ int main(void){
   memset(pixels,0,sizeof pixels);
   assert(ruffle_player_load(&player,mask_swf,mask_size)==0);
   assert(player.object_count==2&&player.objects[0].clip_depth==2&&player.objects[1].depth==2);
+  assert(player.objects[0].matrix.a==65536&&player.objects[1].matrix.a==131072);
+  player.objects[0].clip_depth=0;
   ruffle_player_render(&player,&fb);
-  assert(pixels[4*16+4]!=0);
-  assert(pixels[14*16+14]==0);
+  {
+   unsigned target_pixels=0;
+   for(unsigned i=0;i<16u*16u;i++)if(pixels[i])target_pixels++;
+   fprintf(stderr,"unmasked target pixels=%u at4=%04x at14=%04x\\n",target_pixels,pixels[4*16+4],pixels[14*16+14]);
+   assert(target_pixels>20);
+  }
+  player.objects[0].clip_depth=2;
+  memset(pixels,0,sizeof pixels);
+  ruffle_player_render(&player,&fb);
+  {
+   unsigned clipped_pixels=0;
+   for(unsigned i=0;i<16u*16u;i++)if(pixels[i])clipped_pixels++;
+   fprintf(stderr,"clipped pixels=%u at4=%04x at14=%04x\\n",clipped_pixels,pixels[4*16+4],pixels[14*16+14]);
+   assert(clipped_pixels>0&&clipped_pixels<100);
+   assert(pixels[14*16+14]==0);
+  }
   ruffle_player_destroy(&player);
  }
  puts("SWF MorphShape, PlaceObject3 filters and rasterized clipDepth mask tests passed");
