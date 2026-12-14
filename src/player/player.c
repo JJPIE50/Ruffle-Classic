@@ -591,7 +591,10 @@ static void dispatch_button_condition(struct ruffle_player*p,struct ruffle_butto
 }
 static int object_contains(struct ruffle_player*p,const struct ruffle_display_object*o,
                             const struct ruffle_matrix*stage){
- int32_t x0,y0,x1,y1;struct ruffle_matrix m;struct ruffle_point q[4];
+ int32_t x0,y0,x1,y1;struct ruffle_matrix m;
+ struct ruffle_button_ref *button=find_button(p,o->id);
+ if(button){compose(stage,&o->matrix,&m);return button_contains(p,button,&m);}
+ struct ruffle_point q[4];
  if(character_bounds(p,o->id,&x0,&y0,&x1,&y1))return 0;
  compose(stage,&o->matrix,&m);
  q[0]=ruffle_matrix_apply(&m,x0,y0);q[1]=ruffle_matrix_apply(&m,x1,y0);
