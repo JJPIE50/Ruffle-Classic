@@ -178,6 +178,33 @@ static int read_u30(const struct ruffle_abc_method *m,size_t *pc,uint32_t *out) 
     *out=v;
     return 0;
 }
+static const char *escape_xml(struct ruffle_avm2_result*out,const char*src,int attribute){
+ char tmp[1024];size_t used=0;
+ if(!src)src="";
+ for(const unsigned char*p=(const unsigned char*)src;*p;p++){
+  const char*rep=0;size_t n=0;
+  if(*p=='&'){rep="&amp;";n=5;}
+  else if(*p=='<'){rep="&lt;";n=4;}
+  else if(*p=='>'){rep="&gt;";n=4;}
+  else if(attribute&&*p=='"'){rep="&quot;";n=6;}
+  else if(attribute&&*p=='\''){rep="&apos;";n=6;}
+  else {if(used+1>=sizeof(tmp))break;tmp[used++]=(char)*p;continue;}
+  if(used+n>=sizeof(tmp))break;memcpy(tmp+used,rep,n);used+=n;
+ }
+ return save_string(out,tmp,used);
+}
+static int value_is_type(avm2_value v,const char*name){
+ if(!name)return 0;
+ if(strcmp(name,"*")==0)return 1;
+ if(strcmp(name,"Number")==0||strcmp(name,"int")==0||strcmp(name,"uint")==0)
+  return v.type==V_NUMBER;
+ if(strcmp(name,"String")==0)return v.type==V_STRING;
+ if(strcmp(name,"Boolean")==0)return v.type==V_BOOLEAN;
+ if(strcmp(name,"Array")==0){return v.type==V_OBJECT;}
+ if(strcmp(name,"Object")==0)return v.type==V_OBJECT||v.type==V_STRING||v.type==V_NUMBER||v.type==V_BOOLEAN;
+ if(strcmp(name,"Function")==0)return v.type==V_FUNCTION||v.type==V_BUILTIN;
+ return 0;
+}
 static int32_t read_s24(const uint8_t *p) {
     int32_t v=(int32_t)((uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16));
     if (v&0x800000) v|=(int32_t)0xff000000;
@@ -703,27 +730,56 @@ static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t meth
             if (index>=m->local_count || !sp) return -1;
             locals[index]=stack[--sp];
             break;
-        case 0x70:
-            if (!sp) return -1;
-            v=stack[sp-1]; stack[sp-1]=vtype(V_STRING);
-            stack[sp-1].string=to_string(out,v);
+        case 0x70: case 0x71: case 0x72:
+            if(!sp)return -1;
+            v=stack[sp-1];stack[sp-1]=vtype(V_STRING);
+            if(op==0x70)stack[sp-1].string=to_string(out,v);
+            else stack[sp-1].string=escape_xml(out,to_string(out,v),op==0x72);
             break;
         case 0x73: case 0x74: case 0x75: case 0x76: case 0x77:
-            if (!sp) return -1;
-            if (op==0x73) stack[sp-1]=vnum((int32_t)to_number(stack[sp-1]));
-            else if (op==0x74) stack[sp-1]=vnum((uint32_t)to_number(stack[sp-1]));
-            else if (op==0x75) stack[sp-1]=vnum(to_number(stack[sp-1]));
-            else if (op==0x76) stack[sp-1]=vbool(truth(stack[sp-1]));
-            else if (stack[sp-1].type==V_NULL || stack[sp-1].type==V_UNDEFINED) stack[sp-1]=vtype(V_NULL);
+            if(!sp)return -1;
+            if(op==0x73)stack[sp-1]=vnum((int32_t)to_number(stack[sp-1]));
+            else if(op==0x74)stack[sp-1]=vnum((uint32_t)to_number(stack[sp-1]));
+            else if(op==0x75)stack[sp-1]=vnum(to_number(stack[sp-1]));
+            else if(op==0x76)stack[sp-1]=vbool(truth(stack[sp-1]));
+            else if(stack[sp-1].type==V_UNDEFINED)stack[sp-1]=vtype(V_NULL);
             break;
-        case 0x80: case 0x82: case 0x85:
-            if (read_u30(m,&pc,&index) || !sp) return -1;
-            if (op==0x85) { v=stack[sp-1]; stack[sp-1].type=V_STRING; stack[sp-1].string=to_string(out,v); }
-            break;
-        case 0x81: /* kill local */
-            if (read_u30(m,&pc,&index) || index>=m->local_count || index>=VM_LOCALS) return -1;
+        case 0x08: /* kill local */
+            if(read_u30(m,&pc,&index)||index>=m->local_count||index>=VM_LOCALS)return -1;
             locals[index]=vtype(V_UNDEFINED);
             break;
+        case 0x80: /* coerce */
+            if(read_u30(m,&pc,&index)||!sp)return -1;
+            break;
+        case 0x81: /* coerce_b */
+            if(!sp)return -1;stack[sp-1]=vbool(truth(stack[sp-1]));break;
+        case 0x82: /* coerce_a */
+            if(!sp)return -1;break;
+        case 0x83: /* coerce_i */
+            if(!sp)return -1;stack[sp-1]=vnum((int32_t)to_number(stack[sp-1]));break;
+        case 0x84: /* coerce_d */
+            if(!sp)return -1;stack[sp-1]=vnum(to_number(stack[sp-1]));break;
+        case 0x85: /* coerce_s */
+            if(!sp)return -1;v=stack[sp-1];stack[sp-1]=vtype(V_STRING);
+            stack[sp-1].string=(v.type==V_NULL||v.type==V_UNDEFINED)?0:to_string(out,v);
+            if(!stack[sp-1].string)stack[sp-1]=vtype(V_NULL);
+            break;
+        case 0x86: /* astype */
+            if(read_u30(m,&pc,&index)||!sp)return -1;
+            if(stack[sp-1].type!=V_NULL&&stack[sp-1].type!=V_UNDEFINED&&
+               !value_is_type(stack[sp-1],multiname_name(abc,index)))stack[sp-1]=vtype(V_NULL);
+            break;
+        case 0x87: /* astypelate */
+            if(sp<2)return -1;
+            b=stack[--sp];a=stack[--sp];
+            if(a.type!=V_NULL&&a.type!=V_UNDEFINED&&
+               !value_is_type(a,to_string(out,b)))a=vtype(V_NULL);
+            if(push(stack,&sp,a))return -1;
+            break;
+        case 0x88: /* coerce_u */
+            if(!sp)return -1;stack[sp-1]=vnum((uint32_t)to_number(stack[sp-1]));break;
+        case 0x89: /* coerce_o */
+            if(!sp)return -1;if(stack[sp-1].type==V_UNDEFINED)stack[sp-1]=vtype(V_NULL);break;
         case 0x90: if(!sp)return -1; stack[sp-1]=vnum(-to_number(stack[sp-1])); break;
         case 0x91: if(!sp)return -1; stack[sp-1]=vnum(to_number(stack[sp-1])+1.0); break;
         case 0x92:
@@ -776,6 +832,44 @@ static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t meth
             else if(op==0xab)v=vbool(equal(a,b,0));
             else if(op==0xac)v=vbool(equal(a,b,1));
             else v=vbool(compare(a,b,op));
+            if(push(stack,&sp,v))return -1;
+            break;
+        case 0xb1: { /* instanceof */
+            if(sp<2)return -1;
+            b=stack[--sp];a=stack[--sp];
+            v=vbool((a.type==V_OBJECT&&b.type==V_OBJECT)||
+                    (a.type==V_FUNCTION&&b.type==V_FUNCTION));
+            if(push(stack,&sp,v))return -1;
+            break;
+        }
+        case 0xb2: /* istype */
+            if(read_u30(m,&pc,&index)||!sp)return -1;
+            stack[sp-1]=vbool(value_is_type(stack[sp-1],multiname_name(abc,index)));
+            break;
+        case 0xb3: /* istypelate */
+            if(sp<2)return -1;
+            b=stack[--sp];a=stack[--sp];
+            if(push(stack,&sp,vbool(value_is_type(a,to_string(out,b)))))return -1;
+            break;
+        case 0xb4: { /* in */
+            const char*name;
+            if(sp<2)return -1;
+            a=stack[--sp];b=stack[--sp];name=to_string(out,a);
+            {
+                struct ruffle_avm2_object*obj=object_at(out,b);int found=0;
+                if(obj&&obj->kind==1&&strcmp(name,"length")==0)found=1;
+                if(obj)for(unsigned j=0;j<obj->property_count;j++)
+                    if(strcmp(obj->properties[j].name,name)==0)found=1;
+                if(push(stack,&sp,vbool(found)))return -1;
+            }
+            break;
+        }
+        case 0xc5: case 0xc6: case 0xc7:
+            if(sp<2)return -1;
+            b=stack[--sp];a=stack[--sp];
+            if(op==0xc5)v=vnum((int32_t)to_number(a)+(int32_t)to_number(b));
+            else if(op==0xc6)v=vnum((int32_t)to_number(a)-(int32_t)to_number(b));
+            else v=vnum((int32_t)to_number(a)*(int32_t)to_number(b));
             if(push(stack,&sp,v))return -1;
             break;
         case 0x10: case 0x11: case 0x12: case 0x13: case 0x14:
