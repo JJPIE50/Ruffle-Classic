@@ -28,7 +28,7 @@ static size_t make_morph(unsigned char*out){
  struct writer w;size_t offset_at,offset_end;memset(&w,0,sizeof w);
  word(&w,1);rect(&w,100);rect(&w,200);
  offset_at=w.bit>>3;byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,0);
- byte(&w,1);byte(&w,0);
+ byte(&w,1);byte(&w,0);byte(&w,0);
  byte(&w,255);byte(&w,0);byte(&w,0);byte(&w,255);
  byte(&w,0);byte(&w,0);byte(&w,255);byte(&w,255);
  byte(&w,0);offset_end=w.bit>>3;
