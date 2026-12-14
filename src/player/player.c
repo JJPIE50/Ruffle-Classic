@@ -283,6 +283,9 @@ static int read_filter_list(struct bit_reader*r,struct ruffle_display_object*o){
   }
   switch(id){
    case 0u: { /* DropShadowFilter */
+    fprintf(stderr,"DS start offset=%zu bytes=%02x %02x %02x %02x %02x %02x %02x %02x\\n",
+      r->bit/8u,r->p[r->bit/8u],r->p[r->bit/8u+1u],r->p[r->bit/8u+2u],r->p[r->bit/8u+3u],
+      r->p[r->bit/8u+4u],r->p[r->bit/8u+5u],r->p[r->bit/8u+6u],r->p[r->bit/8u+7u]);
     uint8_t red,green,blue,opacity,flags;int error=0;
     float bx,by,angle,distance;
     uint16_t strength;
