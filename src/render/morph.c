@@ -77,20 +77,20 @@ static int skip_morph_fill(struct bit_reader*r,uint16_t*start,uint16_t*end){
 static int read_morph_styles(struct bit_reader*r,uint16_t code,
                              struct morph_color*colors,unsigned*color_count){
  unsigned fills,lines;
- if(fill_count(r,&fills))return -1;*color_count=fills;
- for(unsigned i=0;i<fills;i++)if(skip_morph_fill(r,&colors[i].start,&colors[i].end))return -1;
- if(fill_count(r,&lines))return -1;
+ if(fill_count(r,&fills))return -101;*color_count=fills;
+ for(unsigned i=0;i<fills;i++)if(skip_morph_fill(r,&colors[i].start,&colors[i].end))return -102;
+ if(fill_count(r,&lines))return -103;
  for(unsigned i=0;i<lines;i++){
   uint16_t sw,ew;
-  if(byte16(r,&sw)||byte16(r,&ew))return -1;
+  if(byte16(r,&sw)||byte16(r,&ew))return -104;
   if(code==46){
-   uint16_t cs,ce;if(read_morph_color(r,&cs)||read_morph_color(r,&ce))return -1;
+   uint16_t cs,ce;if(read_morph_color(r,&cs)||read_morph_color(r,&ce))return -105;
   }else{
    uint16_t flags,cs,ce;
-   if(byte16(r,&flags))return -1;
+   if(byte16(r,&flags))return -106;
    if(flags&0x0800u){
-    if(skip_morph_fill(r,&cs,&ce))return -1;
-   }else if(read_morph_color(r,&cs)||read_morph_color(r,&ce))return -1;
+    if(skip_morph_fill(r,&cs,&ce))return -107;
+   }else if(read_morph_color(r,&cs)||read_morph_color(r,&ce))return -108;
   }
  }
  return 0;
@@ -186,7 +186,7 @@ int ruffle_morph_render_tag(const uint8_t*tag,size_t size,uint16_t code,uint16_t
  offset_end=r.bit/8u;
  if(offset>size-offset_end)return -13;
  end_edges=offset_end+(size_t)offset;
- if(read_morph_styles(&r,code,colors,&color_count))return -14;
+ if(read_morph_styles(&r,code,colors,&color_count))return read_morph_styles(&r,code,colors,&color_count);
  start_edges=r.bit/8u;
  if(start_edges>end_edges||end_edges>=size)return -15;
  if(parse_edges(tag+start_edges,end_edges-start_edges,start,&start_count))return -20;
