@@ -79,6 +79,9 @@ static size_t make_place(uint8_t*out){
 static size_t make_movie(uint8_t*out){
  struct writer w;uint8_t morph[256],place[256];
  const size_t morph_len=make_morph(morph),place_len=make_place(place);
+ fprintf(stderr,"PLACE bytes:");
+ for(size_t i=0;i<40&&i<place_len;i++)fprintf(stderr," %02x",place[i]);
+ fprintf(stderr,"\\n");
  memset(&w,0,sizeof w);
  rect(&w,200);word(&w,0x0c00);word(&w,1);
  append_tag(&w,46,morph,morph_len);
