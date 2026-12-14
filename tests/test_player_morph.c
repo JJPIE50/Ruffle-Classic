@@ -65,7 +65,7 @@ static size_t make_place(uint8_t*out){
  byte(&w,0);word(&w,32768);
  byte(&w,4);byte(&w,1);
  dword(&w,0x40800000u);dword(&w,0x40800000u);byte(&w,8);
- byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,128);
+ byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,128);
  dword(&w,0x40800000u);dword(&w,0x40800000u);
  dword(&w,0);dword(&w,0x40800000u);
  word(&w,0x0100);byte(&w,12);
@@ -79,9 +79,6 @@ static size_t make_place(uint8_t*out){
 static size_t make_movie(uint8_t*out){
  struct writer w;uint8_t morph[256],place[256];
  const size_t morph_len=make_morph(morph),place_len=make_place(place);
- fprintf(stderr,"PLACE bytes:");
- for(size_t i=0;i<40&&i<place_len;i++)fprintf(stderr," %02x",place[i]);
- fprintf(stderr,"\\n");
  memset(&w,0,sizeof w);
  rect(&w,200);word(&w,0x0c00);word(&w,1);
  append_tag(&w,46,morph,morph_len);
@@ -105,14 +102,9 @@ int main(void){
  assert(player.objects[0].filters[0].kind==1&&
         player.objects[0].filters[0].radius_x==1&&
         player.objects[0].filters[0].radius_y==1);
- fprintf(stderr,"shadow kind=%u opacity=%u offset=%ld,%ld radius=%u,%u\\n",
-         player.objects[0].filters[1].kind,player.objects[0].filters[1].opacity,
-         (long)player.objects[0].filters[1].offset_x_twips,
-         (long)player.objects[0].filters[1].offset_y_twips,
-         player.objects[0].filters[1].radius_x,player.objects[0].filters[1].radius_y);
- assert(player.objects[0].filters[1].kind==0);
- assert(player.objects[0].filters[1].opacity==128);
- assert(player.objects[0].filters[1].offset_x_twips!=0);
+ assert(player.objects[0].filters[1].kind==0&&
+        player.objects[0].filters[1].opacity==128&&
+        player.objects[0].filters[1].offset_x_twips!=0);
  assert(player.objects[0].filters[2].kind==2&&
         player.objects[0].filters[2].opacity==128);
  assert(player.objects[0].filters[3].kind==6&&

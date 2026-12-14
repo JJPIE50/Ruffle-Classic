@@ -6,7 +6,6 @@
 #include "../audio/mp3.h"
 #include "../text/font.h"
 #include <string.h>
-#include <stdio.h>
 
 struct bit_reader { const uint8_t *p; size_t n, bit; };
 static int bits(struct bit_reader*r,unsigned c,uint32_t*v){uint32_t x=0;unsigned i;if(c>32||r->bit+c>r->n*8u)return -1;for(i=0;i<c;i++){size_t b=r->bit++;x=(x<<1)|((r->p[b>>3]>>(7u-(b&7u)))&1u);}*v=x;return 0;}
@@ -283,9 +282,6 @@ static int read_filter_list(struct bit_reader*r,struct ruffle_display_object*o){
   }
   switch(id){
    case 0u: { /* DropShadowFilter */
-    fprintf(stderr,"DS start offset=%zu bytes=%02x %02x %02x %02x %02x %02x %02x %02x\\n",
-      r->bit/8u,r->p[r->bit/8u],r->p[r->bit/8u+1u],r->p[r->bit/8u+2u],r->p[r->bit/8u+3u],
-      r->p[r->bit/8u+4u],r->p[r->bit/8u+5u],r->p[r->bit/8u+6u],r->p[r->bit/8u+7u]);
     uint8_t red,green,blue,opacity,flags;int error=0;
     float bx,by,angle,distance;
     uint16_t strength;
@@ -293,7 +289,6 @@ static int read_filter_list(struct bit_reader*r,struct ruffle_display_object*o){
     bx=read_float32(r,&error);by=read_float32(r,&error);
     angle=read_float32(r,&error);distance=read_float32(r,&error);
     if(error||rd16(r,&strength)||rd8(r,&flags))return -1;
-    fprintf(stderr,"DS values color=%u,%u,%u alpha=%u blur=%f,%f angle=%f dist=%f str=%u flags=%u\\n",red,green,blue,opacity,bx,by,angle,distance,strength,flags);
     if(o&&o->filter_count<RUFFLE_OBJECT_MAX_FILTERS){
      static const int16_t dx[8]={256,181,0,-181,-256,-181,0,181};
      static const int16_t dy[8]={0,181,256,181,0,-181,-256,-181};
