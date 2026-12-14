@@ -96,9 +96,9 @@ static size_t make_mask_place(uint8_t*out,int is_mask){
  word(&w,(uint16_t)(is_mask?1:2));word(&w,1);
  bits(&w,1,1);
  if(is_mask){
-  bits(&w,17,5);bits(&w,65536,17);bits(&w,65536,17);
+  bits(&w,18,5);bits(&w,65536,18);bits(&w,65536,18);
  }else{
-  bits(&w,18,5);bits(&w,131072,18);bits(&w,131072,18);
+  bits(&w,19,5);bits(&w,131072,19);bits(&w,131072,19);
  }
  bits(&w,0,1);bits(&w,1,5);bits(&w,0,1);bits(&w,0,1);align8(&w);
  if(is_mask)word(&w,2);
