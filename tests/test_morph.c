@@ -25,14 +25,14 @@ static size_t edges(struct writer*w,unsigned delta,unsigned coord_bits){
  put(w,0,1);put(w,0,5);align8(w);return (w->bit>>3)-start;
 }
 static size_t make_morph(unsigned char*out){
- struct writer w;size_t offset_at,offset_end;memset(&w,0,sizeof w);
+ struct writer w;size_t offset_at,offset_base;memset(&w,0,sizeof w);
  word(&w,1);rect(&w,100);rect(&w,200);
- offset_at=w.bit>>3;byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,0);
+ offset_at=w.bit>>3;byte(&w,0);byte(&w,0);byte(&w,0);byte(&w,0);offset_base=w.bit>>3;
  byte(&w,1);byte(&w,0);
  byte(&w,255);byte(&w,0);byte(&w,0);byte(&w,255);
  byte(&w,0);byte(&w,0);byte(&w,255);byte(&w,255);
- byte(&w,0);offset_end=w.bit>>3;
- edges(&w,100,8);patch32(&w,offset_at,(unsigned)((w.bit>>3)-offset_end));
+ byte(&w,0);
+ edges(&w,100,8);patch32(&w,offset_at,(unsigned)((w.bit>>3)-offset_base));
  edges(&w,200,9);memcpy(out,w.data,w.bit>>3);return w.bit>>3;
 }
 int main(void){
