@@ -91,6 +91,43 @@ int ruffle_effects_blur_masked(uint16_t*p,uint8_t*a,unsigned w,unsigned h,unsign
   for(unsigned y=0;y<h;y++){memcpy(p+(size_t)y*stride,tmp+(size_t)y*w,w*sizeof(uint16_t));memcpy(a+(size_t)y*stride,atmp+(size_t)y*w,w);}}
  return 0;
 }
+static void blur_alpha_pass(const uint8_t*src,uint8_t*dst,unsigned w,unsigned h,
+ unsigned stride,unsigned radius,int horizontal){
+ for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++){
+  unsigned lo=horizontal?((x>radius)?x-radius:0):((y>radius)?y-radius:0);
+  unsigned hi=horizontal?((x+radius<w)?x+radius:w-1):((y+radius<h)?y+radius:h-1);
+  unsigned sum=0,count=hi-lo+1u;
+  for(unsigned k=lo;k<=hi;k++){
+   unsigned sx=horizontal?k:x,sy=horizontal?y:k;
+   sum+=src[(size_t)sy*stride+sx];
+  }
+  dst[(size_t)y*w+x]=(uint8_t)((sum+count/2u)/count);
+ }
+}
+int ruffle_effects_blur_alpha(const uint8_t*src,uint8_t*scratch,uint8_t*out,
+ unsigned w,unsigned h,unsigned stride,unsigned rx,unsigned ry){
+ if(!src||!scratch||!out||!w||!h||stride<w||rx>12u||ry>12u||
+    (rx==0u&&ry==0u))return -1;
+ if(rx){blur_alpha_pass(src,scratch,w,h,stride,rx,1);}
+ else{
+  for(unsigned y=0;y<h;y++)memcpy(scratch+(size_t)y*w,src+(size_t)y*stride,w);
+ }
+ if(ry)blur_alpha_pass(scratch,out,w,h,w,ry,0);
+ else for(unsigned y=0;y<h;y++)memcpy(out+(size_t)y*w,scratch+(size_t)y*w,w);
+ return 0;
+}
+int ruffle_effects_tint_mask_blit(const struct eapp_framebuffer*fb,const uint8_t*mask,
+ unsigned w,unsigned h,unsigned stride,int dx,int dy,uint16_t color,uint8_t opacity){
+ if(!fb||!fb->pixels||!mask||!w||!h||stride<w)return -1;
+ for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++){
+  int tx=dx+(int)x,ty=dy+(int)y;
+  if(tx<0||ty<0||tx>=(int)fb->width||ty>=(int)fb->height)continue;
+  unsigned a=((unsigned)mask[(size_t)y*stride+x]*opacity+127u)/255u;
+  if(a){size_t at=(size_t)ty*fb->stride_pixels+(unsigned)tx;
+   fb->pixels[at]=blend565(color,fb->pixels[at],a);}
+ }
+ return 0;
+}
 int ruffle_effects_mask_blit(const struct eapp_framebuffer*fb,const uint16_t*s,const uint8_t*m,
  unsigned w,unsigned h,unsigned ss,unsigned ms,int dx,int dy)
 {

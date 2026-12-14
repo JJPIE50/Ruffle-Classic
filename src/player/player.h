@@ -39,7 +39,9 @@ struct ruffle_button_ref {
 struct ruffle_clip_action { uint32_t events, size; const uint8_t *code; uint8_t key_code; };
 #define RUFFLE_OBJECT_MAX_FILTERS 6
 struct ruffle_object_filter {
- uint8_t kind, radius_x, radius_y;
+ uint8_t kind, radius_x, radius_y, opacity, inner, knockout, composite_source;
+ uint16_t color;
+ int32_t offset_x_twips, offset_y_twips;
  int16_t matrix[12];
 };
 struct ruffle_display_object {
