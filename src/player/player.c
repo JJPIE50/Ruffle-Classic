@@ -586,7 +586,7 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  uint16_t *pixels=0,*scratch_pixels=0;
  uint8_t *alpha=0,*scratch_alpha=0,*blur_alpha=0,*blur_scratch=0;
  struct eapp_framebuffer offscreen;
- size_t count;
+ size_t count;int composite_source=1;
  #define TRANSPARENT_PIXEL(i) ((uint16_t)((((uint32_t)(i)*40503u+0x9e37u)^(uint32_t)((i)>>3))&0xffffu))
  if(!o->filter_count){render_object_raw(p,o,parent,fb,depth,frame);return;}
  if(!fb||!fb->pixels||!fb->width||!fb->height||
@@ -620,6 +620,7 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
    (void)ruffle_effects_color_matrix(pixels,fb->width,fb->height,fb->width,f->matrix);
   }else if(f->kind==0u||f->kind==2u){
    struct ruffle_matrix final;int dx=0,dy=0;
+   if(!f->composite_source||f->knockout)composite_source=0;
    if(f->radius_x||f->radius_y)
     (void)ruffle_effects_blur_alpha(alpha,blur_scratch,blur_alpha,
                                     fb->width,fb->height,fb->width,
@@ -649,8 +650,9 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
                                        fb->width,dx,dy,f->color,f->opacity);
   }
  }
- (void)ruffle_effects_mask_blit(fb,pixels,alpha,fb->width,fb->height,
-                                fb->width,fb->width,0,0);
+ if(composite_source)
+  (void)ruffle_effects_mask_blit(fb,pixels,alpha,fb->width,fb->height,
+                                 fb->width,fb->width,0,0);
  eapp_free(blur_scratch);eapp_free(blur_alpha);
  eapp_free(scratch_alpha);eapp_free(alpha);eapp_free(scratch_pixels);eapp_free(pixels);
  return;

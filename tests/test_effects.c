@@ -20,5 +20,15 @@ int main(void){
   assert(alpha[4]>0&&alpha[1]>0&&alpha[3]>0);
   assert(color[4]==0xf800);
  }
- puts("Filter primitives and alpha-aware blur tests passed");return 0;
+ {
+  uint8_t source[9]={0,0,0,0,255,0,0,0,0},scratch[9],output[9];
+  uint16_t fb_pixels[25]={0},tint[1]={0xf800};
+  struct eapp_framebuffer fb={fb_pixels,5,5,5};
+  assert(ruffle_effects_blur_alpha(source,scratch,output,3,3,3,1,1)==0);
+  assert(output[4]>0&&output[1]>0);
+  assert(ruffle_effects_tint_mask_blit(&fb,source,3,3,3,1,1,0xf800,255)==0);
+  assert(fb_pixels[2*5+2]==0xf800);
+  (void)tint;
+ }
+ puts("Filter primitives, alpha blur and tint compositing tests passed");return 0;
 }
