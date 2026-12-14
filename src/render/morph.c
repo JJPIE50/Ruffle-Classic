@@ -179,19 +179,19 @@ int ruffle_morph_render_tag(const uint8_t*tag,size_t size,uint16_t code,uint16_t
  unsigned fill0=0,fill1=0;int32_t x=0,y=0;
  if(!tag||!fb||!m||size<8||(code!=46&&code!=84))return -1;
  memset(colors,0,sizeof colors);r.p=tag;r.n=size;r.bit=0;
- if(byte16(&r,&id)||skip_rect(&r)||skip_rect(&r))return -1;
- if(code==84&&(skip_rect(&r)||skip_rect(&r)||byte8(&r,(uint8_t*)&offset)))return -1;
+ if(byte16(&r,&id)||skip_rect(&r)||skip_rect(&r))return -10;
+ if(code==84&&(skip_rect(&r)||skip_rect(&r)||byte8(&r,(uint8_t*)&offset)))return -11;
  align_bits(&r);offset_end=r.bit/8u;
- if(byte32(&r,&offset))return -1;
+ if(byte32(&r,&offset))return -12;
  offset_end=r.bit/8u;
- if(offset>size-offset_end)return -1;
+ if(offset>size-offset_end)return -13;
  end_edges=offset_end+(size_t)offset;
- if(read_morph_styles(&r,code,colors,&color_count))return -1;
+ if(read_morph_styles(&r,code,colors,&color_count))return -14;
  start_edges=r.bit/8u;
- if(start_edges>end_edges||end_edges>=size)return -1;
- if(parse_edges(tag+start_edges,end_edges-start_edges,start,&start_count))return -1;
- if(parse_edges(tag+end_edges,size-end_edges,end,&end_count))return -1;
- if(start_count!=end_count)return -1;
+ if(start_edges>end_edges||end_edges>=size)return -15;
+ if(parse_edges(tag+start_edges,end_edges-start_edges,start,&start_count))return -20;
+ if(parse_edges(tag+end_edges,size-end_edges,end,&end_count))return -21;
+ if(start_count!=end_count)return -22;
  for(unsigned i=0;i<start_count;i++){
   const struct morph_cmd*a=&start[i],*b=&end[i];
   if(a->type!=b->type)return -1;
