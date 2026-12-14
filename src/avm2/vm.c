@@ -310,7 +310,7 @@ static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t meth
                                  avm2_value receiver,const avm2_value *args,
                                  unsigned argc,unsigned depth,avm2_value *returned) {
     const struct ruffle_abc_method *m;
-    avm2_value stack[VM_STACK],locals[VM_LOCALS],scopes[16],global;
+    avm2_value stack[VM_STACK],locals[VM_LOCALS],scopes[16];
     unsigned sp=0,steps=0,scope_count=0;
     size_t pc=0;
     if (!abc || !out || !returned || method>=RUFFLE_ABC_MAX_METHODS ||
