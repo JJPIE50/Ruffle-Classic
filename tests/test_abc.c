@@ -95,7 +95,7 @@ int main(void)
  }
  {
   struct ruffle_avm2_result value;
-  static const uint8_t init_script[]={0x64,0x2c,0x01,0x24,7,0x68,0x01,0x47};
+  static const uint8_t init_script[]={0x64,0x24,7,0x68,0x01,0x47};
   info.string_count=2;strcpy(info.strings[1],"booted");
   info.multiname_count=2;info.multiname_string[1]=1;
   info.method_count=2;info.methods[1].code=init_script;
