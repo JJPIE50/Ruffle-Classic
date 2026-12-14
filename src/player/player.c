@@ -281,14 +281,54 @@ static int read_filter_list(struct bit_reader*r,struct ruffle_display_object*o){
    continue;
   }
   switch(id){
-   case 0:bytes=23;break; /* DropShadowFilter */
-   case 1:bytes=9;break;
-   case 2:bytes=15;break; /* GlowFilter */
-   case 3:bytes=27;break; /* BevelFilter */
-   case 4:case 7:
+   case 0u: { /* DropShadowFilter */
+    uint8_t red,green,blue,opacity,flags;int error=0;
+    float bx,by,angle,distance;
+    uint16_t strength;
+    if(rd8(r,&red)||rd8(r,&green)||rd8(r,&blue)||rd8(r,&opacity))return -1;
+    bx=read_float32(r,&error);by=read_float32(r,&error);
+    angle=read_float32(r,&error);distance=read_float32(r,&error);
+    if(error||rd16(r,&strength)||rd8(r,&flags))return -1;
+    if(o&&o->filter_count<RUFFLE_OBJECT_MAX_FILTERS){
+     static const int16_t dx[8]={256,181,0,-181,-256,-181,0,181};
+     static const int16_t dy[8]={0,181,256,181,0,-181,-256,-181};
+     struct ruffle_object_filter*f=&o->filters[o->filter_count++];
+     int sector=(int)(angle*1.27323954f+(angle>=0.0f?0.5f:-0.5f));
+     sector%=8;if(sector<0)sector+=8;
+     memset(f,0,sizeof(*f));f->kind=0;
+     f->radius_x=(uint8_t)blur_radius(bx);f->radius_y=(uint8_t)blur_radius(by);
+     f->color=(uint16_t)(((red>>3)<<11)|((green>>2)<<5)|(blue>>3));
+     {unsigned amount=((unsigned)opacity*(unsigned)strength+128u)/256u;f->opacity=(uint8_t)(amount>255u?255u:amount);}
+     f->inner=(uint8_t)(flags&1u);f->knockout=(uint8_t)((flags>>1)&1u);
+     f->composite_source=(uint8_t)((flags>>2)&1u);
+     if(distance>1000000.0f)distance=1000000.0f;if(distance< -1000000.0f)distance= -1000000.0f;
+     f->offset_x_twips=(int32_t)(distance*dx[sector]/256.0f);
+     f->offset_y_twips=(int32_t)(distance*dy[sector]/256.0f);
+    }
+    continue;
+   }
+   case 2u: { /* GlowFilter */
+    uint8_t red,green,blue,opacity,flags;int error=0;
+    float bx,by;uint16_t strength;
+    if(rd8(r,&red)||rd8(r,&green)||rd8(r,&blue)||rd8(r,&opacity))return -1;
+    bx=read_float32(r,&error);by=read_float32(r,&error);
+    if(error||rd16(r,&strength)||rd8(r,&flags))return -1;
+    if(o&&o->filter_count<RUFFLE_OBJECT_MAX_FILTERS){
+     struct ruffle_object_filter*f=&o->filters[o->filter_count++];
+     memset(f,0,sizeof(*f));f->kind=2;
+     f->radius_x=(uint8_t)blur_radius(bx);f->radius_y=(uint8_t)blur_radius(by);
+     f->color=(uint16_t)(((red>>3)<<11)|((green>>2)<<5)|(blue>>3));
+     {unsigned amount=((unsigned)opacity*(unsigned)strength+128u)/256u;f->opacity=(uint8_t)(amount>255u?255u:amount);}
+     f->inner=(uint8_t)(flags&1u);f->knockout=(uint8_t)((flags>>1)&1u);
+     f->composite_source=(uint8_t)((flags>>2)&1u);
+    }
+    continue;
+   }
+   case 3u:bytes=27;break; /* BevelFilter */
+   case 4u:case 7u:
     if(rd8(r,&colors)||skip_filter_bytes(r,(size_t)colors*5u+19u))return -1;
     continue;
-   case 5:
+   case 5u:
     if(rd8(r,&columns)||rd8(r,&rows))return -1;
     if((size_t)columns*rows>256u)return -1;
     bytes=8u+(size_t)columns*rows*4u+5u;
@@ -544,7 +584,7 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
                             const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,
                             unsigned depth,unsigned frame){
  uint16_t *pixels=0,*scratch_pixels=0;
- uint8_t *alpha=0,*scratch_alpha=0;
+ uint8_t *alpha=0,*scratch_alpha=0,*blur_alpha=0,*blur_scratch=0;
  struct eapp_framebuffer offscreen;
  size_t count;
  #define TRANSPARENT_PIXEL(i) ((uint16_t)((((uint32_t)(i)*40503u+0x9e37u)^(uint32_t)((i)>>3))&0xffffu))
@@ -561,7 +601,9 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  scratch_pixels=(uint16_t*)eapp_alloc(count*sizeof(uint16_t));
  alpha=(uint8_t*)eapp_alloc(count);
  scratch_alpha=(uint8_t*)eapp_alloc(count);
- if(!pixels||!scratch_pixels||!alpha||!scratch_alpha)goto fallback;
+ blur_alpha=(uint8_t*)eapp_alloc(count);
+ blur_scratch=(uint8_t*)eapp_alloc(count);
+ if(!pixels||!scratch_pixels||!alpha||!scratch_alpha||!blur_alpha||!blur_scratch)goto fallback;
  for(size_t i=0;i<count;i++){pixels[i]=TRANSPARENT_PIXEL(i);alpha[i]=0;}
  offscreen=*fb;offscreen.pixels=pixels;offscreen.stride_pixels=fb->width;
  render_object_raw(p,o,parent,&offscreen,depth,frame);
@@ -576,13 +618,45 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
      scratch_pixels,scratch_alpha,count,f->radius_x,f->radius_y);
   }else if(f->kind==6u){
    (void)ruffle_effects_color_matrix(pixels,fb->width,fb->height,fb->width,f->matrix);
+  }else if(f->kind==0u||f->kind==2u){
+   struct ruffle_matrix final;int dx=0,dy=0;
+   if(f->radius_x||f->radius_y)
+    (void)ruffle_effects_blur_alpha(alpha,blur_scratch,blur_alpha,
+                                    fb->width,fb->height,fb->width,
+                                    f->radius_x,f->radius_y);
+   else for(size_t j=0;j<count;j++)blur_alpha[j]=alpha[j];
+   if(f->kind==0u&&f->offset_x_twips){
+    compose(parent,&o->matrix,&final);
+    dx=(int)(((int64_t)final.a*f->offset_x_twips+
+              (int64_t)final.c*f->offset_y_twips)/65536/20);
+    dy=(int)(((int64_t)final.b*f->offset_x_twips+
+              (int64_t)final.d*f->offset_y_twips)/65536/20);
+   }else if(f->kind==0u&&f->offset_y_twips){
+    compose(parent,&o->matrix,&final);
+    dx=(int)(((int64_t)final.a*f->offset_x_twips+
+              (int64_t)final.c*f->offset_y_twips)/65536/20);
+    dy=(int)(((int64_t)final.b*f->offset_x_twips+
+              (int64_t)final.d*f->offset_y_twips)/65536/20);
+   }
+   for(size_t j=0;j<count;j++){
+    unsigned a=blur_alpha[j];
+    if(f->inner)a=(a*(unsigned)alpha[j]+127u)/255u;
+    else if(f->kind==0u||f->kind==2u)
+     a=a>alpha[j]?a-alpha[j]:0u;
+    blur_alpha[j]=(uint8_t)a;
+   }
+   (void)ruffle_effects_tint_mask_blit(fb,blur_alpha,fb->width,fb->height,
+                                       fb->width,dx,dy,f->color,f->opacity);
   }
  }
  (void)ruffle_effects_mask_blit(fb,pixels,alpha,fb->width,fb->height,
                                 fb->width,fb->width,0,0);
+ eapp_free(blur_scratch);eapp_free(blur_alpha);
  eapp_free(scratch_alpha);eapp_free(alpha);eapp_free(scratch_pixels);eapp_free(pixels);
  return;
 fallback:
+ if(blur_scratch)eapp_free(blur_scratch);
+ if(blur_alpha)eapp_free(blur_alpha);
  if(scratch_alpha)eapp_free(scratch_alpha);
  if(alpha)eapp_free(alpha);
  if(scratch_pixels)eapp_free(scratch_pixels);
