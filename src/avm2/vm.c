@@ -11,6 +11,92 @@
 #define VM_BUDGET 50000u
 enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT, V_FUNCTION, V_BUILTIN };
 typedef struct ruffle_avm2_value avm2_value;
+#define AVM2_PI 3.14159265358979323846
+#define AVM2_TAU 6.28318530717958647692
+#define AVM2_LN2 0.69314718055994530942
+static double avm2_abs(double x){return x<0.0?-x:x;}
+static double avm2_sqrt(double x){
+ int scale=0;
+ if(x<0.0)return NAN;if(x==0.0||x==INFINITY)return x;
+ while(x>=4.0){x*=0.25;scale++;}
+ while(x<1.0){x*=4.0;scale--;}
+ {
+  double g=(x+1.0)*0.5;
+  for(unsigned i=0;i<20;i++)g=(g+x/g)*0.5;
+  while(scale>0){g*=2.0;scale--;}
+  while(scale<0){g*=0.5;scale++;}
+  return g;
+ }
+}
+static double avm2_exp(double x){
+ double sum=1.0,term=1.0;int scale;
+ if(x>709.0)return INFINITY;if(x< -745.0)return 0.0;
+ scale=(int)(x/AVM2_LN2);
+ x-=(double)scale*AVM2_LN2;
+ for(unsigned i=1;i<=24;i++){term*=x/(double)i;sum+=term;}
+ if(scale>0)while(scale--)sum*=2.0;
+ else while(scale++)sum*=0.5;
+ return sum;
+}
+static double avm2_log(double x){
+ int scale=0;double y,yy,term,sum;
+ if(x==0.0)return -INFINITY;if(x<0.0)return NAN;if(x==INFINITY)return INFINITY;
+ while(x>=2.0){x*=0.5;scale++;}
+ while(x<1.0){x*=2.0;scale--;}
+ y=(x-1.0)/(x+1.0);yy=y*y;term=y;sum=0.0;
+ for(unsigned n=1;n<=39;n+=2){sum+=term/(double)n;term*=yy;}
+ return 2.0*sum+(double)scale*AVM2_LN2;
+}
+static double avm2_pow(double x,double y){
+ if(y==0.0)return 1.0;
+ if(x==0.0)return y<0.0?INFINITY:0.0;
+ if(x<0.0){
+  double yi=(double)(int64_t)y;
+  if(yi!=y)return NAN;
+  {
+   double v=avm2_exp(y*avm2_log(-x));
+   return (((int64_t)y)&1)?-v:v;
+  }
+ }
+ return avm2_exp(y*avm2_log(x));
+}
+static double avm2_sin(double x){
+ if(x!=x||x>1.0e15||x< -1.0e15)return NAN;
+ {
+  int64_t turns=(int64_t)(x/AVM2_TAU);
+  x-=(double)turns*AVM2_TAU;
+ }
+ if(x>AVM2_PI)x-=AVM2_TAU;
+ if(x< -AVM2_PI)x+=AVM2_TAU;
+ if(x>AVM2_PI*0.5)x=AVM2_PI-x;
+ else if(x< -AVM2_PI*0.5)x= -AVM2_PI-x;
+ {
+  double x2=x*x,term=x,sum=x;
+  for(unsigned n=1;n<=9;n++){term*= -x2/((double)(2*n)*(double)(2*n+1));sum+=term;}
+  return sum;
+ }
+}
+static double avm2_cos(double x){return avm2_sin(x+AVM2_PI*0.5);}
+static double avm2_tan(double x){double c=avm2_cos(x);return c==0.0?NAN:avm2_sin(x)/c;}
+static double avm2_atan_small(double x){
+ double x2=x*x,term=x,sum=x;
+ for(unsigned n=1;n<=13;n++){term*= -x2;sum+=term/(double)(2*n+1);}
+ return sum;
+}
+static double avm2_atan(double x){
+ if(x<0.0)return -avm2_atan(-x);
+ if(x>1.0)return AVM2_PI*0.5-avm2_atan(1.0/x);
+ if(x>0.4142135623730950)return AVM2_PI*0.25+avm2_atan_small((x-1.0)/(x+1.0));
+ return avm2_atan_small(x);
+}
+static double avm2_atan2(double y,double x){
+ if(x>0.0)return avm2_atan(y/x);
+ if(x<0.0)return y>=0.0?avm2_atan(y/x)+AVM2_PI:avm2_atan(y/x)-AVM2_PI;
+ if(y>0.0)return AVM2_PI*0.5;
+ if(y<0.0)return -AVM2_PI*0.5;
+ return 0.0;
+}
+
 enum {
  BI_NUMBER=1, BI_STRING, BI_BOOLEAN, BI_PARSE_INT, BI_PARSE_FLOAT,
  BI_IS_NAN, BI_IS_FINITE, BI_TRACE,
@@ -320,7 +406,7 @@ static avm2_value call_builtin(struct ruffle_avm2_result*out,unsigned id,
   size_t n=strlen(str);if(n>=sizeof(out->last_trace))n=sizeof(out->last_trace)-1u;
   memcpy(out->last_trace,str,n);out->last_trace[n]=0;return vtype(V_UNDEFINED);
  }
- case BI_MATH_ABS:return vnum(fabs(x));
+ case BI_MATH_ABS:return vnum(avm2_abs(x));
  case BI_MATH_FLOOR:return vnum(floor(x));
  case BI_MATH_CEIL:return vnum(ceil(x));
  case BI_MATH_ROUND:return vnum(floor(x+0.5));
@@ -334,17 +420,17 @@ static avm2_value call_builtin(struct ruffle_avm2_result*out,unsigned id,
   for(unsigned i=1;i<argc;i++){double n=to_number(args[i]);if(n>value)value=n;}
   return vnum(value);
  }
- case BI_MATH_SQRT:return vnum(sqrt(x));
- case BI_MATH_POW:return vnum(pow(x,y));
+ case BI_MATH_SQRT:return vnum(avm2_sqrt(x));
+ case BI_MATH_POW:return vnum(avm2_pow(x,y));
  case BI_MATH_RANDOM:
   out->random_state=out->random_state*1664525u+1013904223u;
   return vnum((double)(out->random_state&0x00ffffffu)/16777216.0);
- case BI_MATH_SIN:return vnum(sin(x));
- case BI_MATH_COS:return vnum(cos(x));
- case BI_MATH_TAN:return vnum(tan(x));
- case BI_MATH_ATAN2:return vnum(atan2(x,y));
- case BI_MATH_LOG:return vnum(log(x));
- case BI_MATH_EXP:return vnum(exp(x));
+ case BI_MATH_SIN:return vnum(avm2_sin(x));
+ case BI_MATH_COS:return vnum(avm2_cos(x));
+ case BI_MATH_TAN:return vnum(avm2_tan(x));
+ case BI_MATH_ATAN2:return vnum(avm2_atan2(x,y));
+ case BI_MATH_LOG:return vnum(avm2_log(x));
+ case BI_MATH_EXP:return vnum(avm2_exp(x));
  default:return vtype(V_UNDEFINED);
  }
 }
