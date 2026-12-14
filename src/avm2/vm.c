@@ -9,8 +9,17 @@
 #define VM_STACK 96u
 #define VM_LOCALS 48u
 #define VM_BUDGET 50000u
-enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT, V_FUNCTION };
+enum { V_UNDEFINED, V_NULL, V_BOOLEAN, V_NUMBER, V_STRING, V_OBJECT, V_FUNCTION, V_BUILTIN };
 typedef struct ruffle_avm2_value avm2_value;
+enum {
+ BI_NUMBER=1, BI_STRING, BI_BOOLEAN, BI_PARSE_INT, BI_PARSE_FLOAT,
+ BI_IS_NAN, BI_IS_FINITE, BI_TRACE,
+ BI_MATH_ABS=32, BI_MATH_FLOOR, BI_MATH_CEIL, BI_MATH_ROUND,
+ BI_MATH_MIN, BI_MATH_MAX, BI_MATH_SQRT, BI_MATH_POW,
+ BI_MATH_RANDOM, BI_MATH_SIN, BI_MATH_COS, BI_MATH_TAN,
+ BI_MATH_ATAN2, BI_MATH_LOG, BI_MATH_EXP
+};
+static avm2_value vbuiltin(unsigned id){avm2_value v=vtype(V_BUILTIN);v.number=(double)id;return v;}
 
 static avm2_value vtype(uint8_t t) { avm2_value v; v.type=t; v.number=0; v.string=0; return v; }
 static avm2_value vnum(double n) { avm2_value v=vtype(V_NUMBER); v.number=n; return v; }
@@ -282,6 +291,91 @@ static avm2_value call_member(struct ruffle_avm2_result *out,avm2_value receiver
     return vtype(V_UNDEFINED);
 }
 
+static avm2_value call_builtin(struct ruffle_avm2_result*out,unsigned id,
+                                avm2_value*args,unsigned argc){
+ avm2_value a=argc?args[0]:vtype(V_UNDEFINED);
+ double x=argc?to_number(a):0.0,y=argc>1?to_number(args[1]):0.0;
+ switch(id){
+ case BI_NUMBER:return vnum(argc?to_number(a):0.0);
+ case BI_STRING:{
+  const char*str=argc?to_string(out,a):"";
+  avm2_value v=vtype(V_STRING);v.string=save_string(out,str,strlen(str));return v;
+ }
+ case BI_BOOLEAN:return vbool(argc?truth(a):0);
+ case BI_PARSE_INT:{
+  const char*str=argc?to_string(out,a):"";
+  int radix=argc>1?(int)to_number(args[1]):0;char*end=0;long n;
+  if(radix!=0&&(radix<2||radix>36))return vnum(NAN);
+  n=strtol(str,&end,radix);
+  return end&&end!=str?vnum((double)n):vnum(NAN);
+ }
+ case BI_PARSE_FLOAT:{
+  const char*str=argc?to_string(out,a):"";char*end=0;double n=strtod(str,&end);
+  return end&&end!=str?vnum(n):vnum(NAN);
+ }
+ case BI_IS_NAN:return vbool(isnan(x));
+ case BI_IS_FINITE:return vbool(isfinite(x));
+ case BI_TRACE:{
+  const char*str=argc?to_string(out,a):"undefined";
+  size_t n=strlen(str);if(n>=sizeof(out->last_trace))n=sizeof(out->last_trace)-1u;
+  memcpy(out->last_trace,str,n);out->last_trace[n]=0;return vtype(V_UNDEFINED);
+ }
+ case BI_MATH_ABS:return vnum(fabs(x));
+ case BI_MATH_FLOOR:return vnum(floor(x));
+ case BI_MATH_CEIL:return vnum(ceil(x));
+ case BI_MATH_ROUND:return vnum(floor(x+0.5));
+ case BI_MATH_MIN:{
+  double value=argc?x:INFINITY;
+  for(unsigned i=1;i<argc;i++){double n=to_number(args[i]);if(n<value)value=n;}
+  return vnum(value);
+ }
+ case BI_MATH_MAX:{
+  double value=argc?x:-INFINITY;
+  for(unsigned i=1;i<argc;i++){double n=to_number(args[i]);if(n>value)value=n;}
+  return vnum(value);
+ }
+ case BI_MATH_SQRT:return vnum(sqrt(x));
+ case BI_MATH_POW:return vnum(pow(x,y));
+ case BI_MATH_RANDOM:
+  out->random_state=out->random_state*1664525u+1013904223u;
+  return vnum((double)(out->random_state&0x00ffffffu)/16777216.0);
+ case BI_MATH_SIN:return vnum(sin(x));
+ case BI_MATH_COS:return vnum(cos(x));
+ case BI_MATH_TAN:return vnum(tan(x));
+ case BI_MATH_ATAN2:return vnum(atan2(x,y));
+ case BI_MATH_LOG:return vnum(log(x));
+ case BI_MATH_EXP:return vnum(exp(x));
+ default:return vtype(V_UNDEFINED);
+ }
+}
+static int initialize_global(struct ruffle_avm2_result*out,avm2_value global){
+ static const struct {const char*name;unsigned id;} funcs[]={
+  {"Number",BI_NUMBER},{"String",BI_STRING},{"Boolean",BI_BOOLEAN},
+  {"parseInt",BI_PARSE_INT},{"parseFloat",BI_PARSE_FLOAT},
+  {"isNaN",BI_IS_NAN},{"isFinite",BI_IS_FINITE},{"trace",BI_TRACE}
+ };
+ avm2_value math;
+ out->random_state=0x6d2b79f5u;
+ for(unsigned i=0;i<sizeof(funcs)/sizeof(funcs[0]);i++)
+  if(object_set(out,global,funcs[i].name,vbuiltin(funcs[i].id)))return -1;
+ math=object_new(out,2);if(math.type!=V_OBJECT)return -1;
+ if(object_set(out,math,"PI",vnum(3.14159265358979323846))||
+    object_set(out,math,"E",vnum(2.71828182845904523536))||
+    object_set(out,math,"LN2",vnum(0.69314718055994530942)))return -1;
+ {
+  static const struct {const char*name;unsigned id;} methods[]={
+   {"abs",BI_MATH_ABS},{"floor",BI_MATH_FLOOR},{"ceil",BI_MATH_CEIL},
+   {"round",BI_MATH_ROUND},{"min",BI_MATH_MIN},{"max",BI_MATH_MAX},
+   {"sqrt",BI_MATH_SQRT},{"pow",BI_MATH_POW},{"random",BI_MATH_RANDOM},
+   {"sin",BI_MATH_SIN},{"cos",BI_MATH_COS},{"tan",BI_MATH_TAN},
+   {"atan2",BI_MATH_ATAN2},{"log",BI_MATH_LOG},{"exp",BI_MATH_EXP}
+  };
+  for(unsigned i=0;i<sizeof(methods)/sizeof(methods[0]);i++)
+   if(object_set(out,math,methods[i].name,vbuiltin(methods[i].id)))return -1;
+ }
+ return object_set(out,global,"Math",math);
+}
+
 static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t method,
                                  struct ruffle_avm2_result *out,avm2_value global,
                                  avm2_value receiver,const avm2_value *args,
@@ -360,10 +454,14 @@ static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t meth
             if(read_u30(m,&pc,&argc_call)||argc_call>VM_LOCALS-1u||sp<argc_call+2u)return -1;
             for(unsigned i=argc_call;i>0;i--)call_args[i-1u]=stack[--sp];
             fn=stack[--sp];call_this=stack[--sp];
-            if(fn.type!=V_FUNCTION||fn.number<0||(uint32_t)fn.number>=abc->method_count)return -1;
-            rc=avm2_execute_internal(abc,(uint32_t)fn.number,out,global,call_this,
-                                     call_args,argc_call,depth+1u,&call_result);
-            if(rc)return rc;
+            if(fn.type==V_BUILTIN){
+                call_result=call_builtin(out,(unsigned)fn.number,call_args,argc_call);
+            }else{
+                if(fn.type!=V_FUNCTION||fn.number<0||(uint32_t)fn.number>=abc->method_count)return -1;
+                rc=avm2_execute_internal(abc,(uint32_t)fn.number,out,global,call_this,
+                                         call_args,argc_call,depth+1u,&call_result);
+                if(rc)return rc;
+            }
             if(push(stack,&sp,call_result))return -1;
             break;
         }
@@ -425,6 +523,8 @@ static int avm2_execute_internal(const struct ruffle_abc_info *abc,uint32_t meth
                                                  args,argc,depth+1u,&call_result);
                     if(rc)return rc;
                     v=call_result;
+                } else if(member.type==V_BUILTIN) {
+                    v=call_builtin(out,(unsigned)member.number,args,argc);
                 } else {
                     v=call_member(out,a,name,args,argc);
                 }
@@ -639,7 +739,7 @@ int ruffle_avm2_execute(const struct ruffle_abc_info *abc,uint32_t method,
     if(!abc||!out)return -1;
     memset(out,0,sizeof(*out));
     global=object_new(out,0);
-    if(global.type!=V_OBJECT)return -1;
+    if(global.type!=V_OBJECT||initialize_global(out,global))return -1;
     if(avm2_execute_internal(abc,method,out,global,receiver,0,0,0,&result))return -1;
     out->value=result;
     return 0;
@@ -651,7 +751,7 @@ int ruffle_avm2_execute_scripts(const struct ruffle_abc_info *abc,
     if(!abc||!out)return -1;
     memset(out,0,sizeof(*out));
     global=object_new(out,0);
-    if(global.type!=V_OBJECT)return -1;
+    if(global.type!=V_OBJECT||initialize_global(out,global))return -1;
     count=abc->script_count<RUFFLE_ABC_MAX_SCRIPTS?abc->script_count:RUFFLE_ABC_MAX_SCRIPTS;
     for(uint32_t i=0;i<count;i++) {
         uint32_t method=abc->script_init[i];

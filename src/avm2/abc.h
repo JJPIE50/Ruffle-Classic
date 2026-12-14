@@ -21,6 +21,8 @@ struct ruffle_avm2_object {
 struct ruffle_avm2_result {
  struct ruffle_avm2_value value;
  char arena[2048];
+ char last_trace[128];
+ uint32_t random_state;
  uint16_t arena_used;
  uint8_t object_count;
  struct ruffle_avm2_object objects[RUFFLE_AVM2_MAX_OBJECTS];
