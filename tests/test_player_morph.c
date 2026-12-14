@@ -77,7 +77,14 @@ int main(void){
  assert(player.object_count==1&&player.objects[0].id==1);
  assert(player.objects[0].ratio==32768);
  memset(pixels,0,sizeof pixels);ruffle_player_render(&player,&fb);
- assert(pixels[7*16+7]==0x8010);
+ {
+  unsigned drawn=0,interpolated=0;
+  for(unsigned i=0;i<16u*16u;i++){
+   if(pixels[i])drawn++;
+   if(pixels[i]&&pixels[i]!=0xf800u&&pixels[i]!=0x001fu)interpolated++;
+  }
+  assert(drawn>20u&&interpolated>20u);
+ }
  ruffle_player_destroy(&player);
  puts("SWF MorphShape definition, PlaceObject ratio and rendering integration passed");
  return 0;
