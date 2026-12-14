@@ -139,5 +139,37 @@ int main(void)
   assert(ruffle_avm2_execute(&info,1,&value)==0);
   assert(strcmp(value.last_trace,"boot trace")==0);
  }
- puts("ABC parser, AVM2 values/objects/calls/scripts and global builtin tests passed");return 0;
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t coerce_integer[]={0x2c,0x01,0x83,0x48};
+  info.string_count=2;strcpy(info.strings[1],"45.75");
+  info.methods[1].code=coerce_integer;info.methods[1].code_length=sizeof coerce_integer;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==3&&value.value.number==45);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t xml_escape[]={0x2c,0x01,0x71,0x48};
+  info.string_count=2;strcpy(info.strings[1],"<node>&");
+  info.methods[1].code=xml_escape;info.methods[1].code_length=sizeof xml_escape;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==4&&strcmp(value.value.string,"&lt;node&gt;&amp;")==0);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t add_int[]={0x24,3,0x24,4,0xc5,0x48};
+  info.methods[1].code=add_int;info.methods[1].code_length=sizeof add_int;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==3&&value.value.number==7);
+ }
+ {
+  struct ruffle_avm2_result value;
+  static const uint8_t is_number[]={0x24,4,0xb2,0x01,0x48};
+  info.string_count=2;strcpy(info.strings[1],"Number");
+  info.multiname_count=2;info.multiname_string[1]=1;
+  info.methods[1].code=is_number;info.methods[1].code_length=sizeof is_number;info.methods[1].local_count=1;
+  assert(ruffle_avm2_execute(&info,1,&value)==0);
+  assert(value.value.type==2&&value.value.number==1);
+ }
+ puts("AVM2 values, objects, calls, script startup, globals, coercion, XML, types and integer opcodes passed");return 0;
 }
