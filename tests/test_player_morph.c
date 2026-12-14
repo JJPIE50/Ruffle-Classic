@@ -102,9 +102,14 @@ int main(void){
  assert(player.objects[0].filters[0].kind==1&&
         player.objects[0].filters[0].radius_x==1&&
         player.objects[0].filters[0].radius_y==1);
- assert(player.objects[0].filters[1].kind==0&&
-        player.objects[0].filters[1].opacity==128&&
-        player.objects[0].filters[1].offset_x_twips!=0);
+ fprintf(stderr,"shadow kind=%u opacity=%u offset=%ld,%ld radius=%u,%u\\n",
+         player.objects[0].filters[1].kind,player.objects[0].filters[1].opacity,
+         (long)player.objects[0].filters[1].offset_x_twips,
+         (long)player.objects[0].filters[1].offset_y_twips,
+         player.objects[0].filters[1].radius_x,player.objects[0].filters[1].radius_y);
+ assert(player.objects[0].filters[1].kind==0);
+ assert(player.objects[0].filters[1].opacity==128);
+ assert(player.objects[0].filters[1].offset_x_twips!=0);
  assert(player.objects[0].filters[2].kind==2&&
         player.objects[0].filters[2].opacity==128);
  assert(player.objects[0].filters[3].kind==6&&
