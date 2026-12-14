@@ -116,11 +116,43 @@ int main(void){
   assert(timer_vm.frame_delta==3);
  }
  {
+  struct ruffle_avm1 timeout_vm;static const uint8_t callback[]={0x04};
+  uint8_t program[96];size_t n=0;
+  ruffle_avm1_init(&timeout_vm);
+  strcpy(timeout_vm.functions[0].name,"once");
+  timeout_vm.functions[0].code=callback;timeout_vm.functions[0].code_size=sizeof callback;
+  timeout_vm.function_count=1;
+  push_string(program,&n,"once");push_int(program,&n,5);push_int(program,&n,2);
+  push_string(program,&n,"setTimeout");program[n++]=0x3d;
+  assert(ruffle_avm1_execute(&timeout_vm,program,n)==0&&timeout_vm.sp==1);
+  ruffle_avm1_advance_time(&timeout_vm,4);assert(timeout_vm.frame_delta==0);
+  ruffle_avm1_advance_time(&timeout_vm,1);assert(timeout_vm.frame_delta==1);
+  ruffle_avm1_advance_time(&timeout_vm,100);assert(timeout_vm.frame_delta==1);
+ }
+ {
+  struct ruffle_avm1 timeout_vm;static const uint8_t callback[]={0x04};
+  uint8_t program[96];size_t n=0;
+  ruffle_avm1_init(&timeout_vm);
+  strcpy(timeout_vm.functions[0].name,"cancelled");
+  timeout_vm.functions[0].code=callback;timeout_vm.functions[0].code_size=sizeof callback;
+  timeout_vm.function_count=1;
+  push_string(program,&n,"cancelled");push_int(program,&n,5);push_int(program,&n,2);
+  push_string(program,&n,"setTimeout");program[n++]=0x3d;
+  assert(ruffle_avm1_execute(&timeout_vm,program,n)==0);
+  {
+   uint32_t timer_id=(uint32_t)timeout_vm.stack[0].number;n=0;timeout_vm.sp=0;
+   push_int(program,&n,(int32_t)timer_id);push_int(program,&n,1);
+   push_string(program,&n,"clearTimeout");program[n++]=0x3d;
+   assert(ruffle_avm1_execute(&timeout_vm,program,n)==0);
+  }
+  ruffle_avm1_advance_time(&timeout_vm,50);assert(timeout_vm.frame_delta==0);
+ }
+ {
   uint8_t program[64];size_t n=0;
   ruffle_avm1_init(&vm);ruffle_avm1_advance_time(&vm,1234);
   push_int(program,&n,0);push_string(program,&n,"getTimer");program[n++]=0x3d;
   assert(ruffle_avm1_execute(&vm,program,n)==0);
   assert(vm.sp==1&&vm.stack[0].number==1234);
  }
- puts("AVM1 arithmetic, functions, strings, arrays, host built-ins and timer callbacks tests passed");return 0;
+ puts("AVM1 functions, arrays, host APIs, interval and timeout callbacks tests passed");return 0;
 }
