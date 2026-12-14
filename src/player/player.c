@@ -520,7 +520,7 @@ static void render_sprite(struct ruffle_player*p,const struct ruffle_sprite_ref*
  }
  for(unsigned i=0;i<count;i++)render_object(p,&objs[i],m,fb,depth+1,wanted);
 }
-static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame){
+static void render_object_raw(struct ruffle_player*p,const struct ruffle_display_object*o,const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,unsigned depth,unsigned frame){
  struct ruffle_matrix final;compose(parent,&o->matrix,&final);
  for(unsigned m=0;m<p->morph_count;m++)if(p->morphs[m].id==o->id){
   (void)ruffle_morph_render_tag(p->morphs[m].data,p->morphs[m].size,
@@ -535,10 +535,59 @@ static void render_object(struct ruffle_player*p,const struct ruffle_display_obj
  if(button&&depth<8){
   int over=button_contains(p,button,&final);uint8_t state=o->pointer_down?4u:(over?2u:1u);
   for(unsigned i=0;i<button->record_count;i++)if(button->records[i].state_flags&state){
-   struct ruffle_display_object child;child.id=button->records[i].character_id;child.depth=button->records[i].depth;child.matrix=button->records[i].matrix;
+   struct ruffle_display_object child;memset(&child,0,sizeof child);child.id=button->records[i].character_id;child.depth=button->records[i].depth;child.matrix=button->records[i].matrix;
    render_object(p,&child,&final,fb,depth+1,frame);
   }
  }
+}
+static void render_object(struct ruffle_player*p,const struct ruffle_display_object*o,
+                            const struct ruffle_matrix*parent,const struct eapp_framebuffer*fb,
+                            unsigned depth,unsigned frame){
+ uint16_t *pixels=0,*scratch_pixels=0;
+ uint8_t *alpha=0,*scratch_alpha=0;
+ struct eapp_framebuffer offscreen;
+ size_t count;
+ const uint16_t transparent=0xf81fu;
+ if(!o->filter_count){render_object_raw(p,o,parent,fb,depth,frame);return;}
+ if(!fb||!fb->pixels||!fb->width||!fb->height||
+    (size_t)fb->width>SIZE_MAX/(size_t)fb->height){
+  render_object_raw(p,o,parent,fb,depth,frame);return;
+ }
+ count=(size_t)fb->width*fb->height;
+ if(count>SIZE_MAX/sizeof(uint16_t)){
+  render_object_raw(p,o,parent,fb,depth,frame);return;
+ }
+ pixels=(uint16_t*)eapp_alloc(count*sizeof(uint16_t));
+ scratch_pixels=(uint16_t*)eapp_alloc(count*sizeof(uint16_t));
+ alpha=(uint8_t*)eapp_alloc(count);
+ scratch_alpha=(uint8_t*)eapp_alloc(count);
+ if(!pixels||!scratch_pixels||!alpha||!scratch_alpha)goto fallback;
+ for(size_t i=0;i<count;i++){pixels[i]=transparent;alpha[i]=0;}
+ offscreen=*fb;offscreen.pixels=pixels;offscreen.stride_pixels=fb->width;
+ render_object_raw(p,o,parent,&offscreen,depth,frame);
+ for(size_t i=0;i<count;i++){
+  if(pixels[i]==transparent){alpha[i]=0;pixels[i]=0;}
+  else alpha[i]=255;
+ }
+ for(unsigned i=0;i<o->filter_count;i++){
+  const struct ruffle_object_filter*f=&o->filters[i];
+  if(f->kind==1u&&(f->radius_x||f->radius_y)){
+   (void)ruffle_effects_blur_masked(pixels,alpha,fb->width,fb->height,fb->width,
+     scratch_pixels,scratch_alpha,count,f->radius_x,f->radius_y);
+  }else if(f->kind==6u){
+   (void)ruffle_effects_color_matrix(pixels,fb->width,fb->height,fb->width,f->matrix);
+  }
+ }
+ (void)ruffle_effects_mask_blit(fb,pixels,alpha,fb->width,fb->height,
+                                fb->width,fb->width,0,0);
+ eapp_free(scratch_alpha);eapp_free(alpha);eapp_free(scratch_pixels);eapp_free(pixels);
+ return;
+fallback:
+ if(scratch_alpha)eapp_free(scratch_alpha);
+ if(alpha)eapp_free(alpha);
+ if(scratch_pixels)eapp_free(scratch_pixels);
+ if(pixels)eapp_free(pixels);
+ render_object_raw(p,o,parent,fb,depth,frame);
 }
 void ruffle_player_render(struct ruffle_player*p,const struct eapp_framebuffer*fb){
  struct ruffle_matrix stage;int32_t sw,sh;int64_t sx,sy,scale,tx,ty;if(!p||!p->loaded||!fb)return;eapp_clear(fb,p->background);
